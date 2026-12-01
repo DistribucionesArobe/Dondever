@@ -1536,7 +1536,18 @@
                 <p>{{ team_name }} compite en la {{ team_league }}, una de las ligas de fútbol con mayor audiencia entre los aficionados mexicanos y latinos en Estados Unidos. Los partidos de la {{ team_league }} se transmiten a través de múltiples plataformas tanto en México como en USA, incluyendo televisión abierta, cable y servicios de streaming. En DondeVer.app actualizamos la programación diariamente para que siempre sepas dónde y a qué hora ver a {{ team_name }}.</p>
                 {% elif team_sport == 'beisbol' %}
                 <h3>{{ team_name }} en la {{ team_league }} — Temporada actual</h3>
-                <p>{{ team_name }} juega en la {{ team_league }}, la liga de béisbol más importante del mundo. La temporada regular de la MLB se extiende de abril a septiembre, con postemporada en octubre. Los juegos de {{ team_name }} se transmiten en diversas plataformas en México, USA y Latinoamérica. En DondeVer.app te mostramos los canales y horarios actualizados para cada juego.</p>
+                {# Este párrafo decía "la liga de béisbol más importante del mundo" y
+                   "la temporada regular de la MLB va de abril a septiembre" para los 69
+                   equipos de béisbol del sitio. De esos, 39 NO son de MLB: son de la LMB,
+                   la LMP, la LVBP y la LIDOM, que juegan en invierno. Visto el 01/12/2026
+                   en /equipo/navegantes-del-magallanes, la página que más impresiones nos
+                   da de toda la LVBP. Mismo molde que ya se corrigió en básquet cuando a
+                   un aficionado del CB Tizona se le ofrecía un pase de la NBA. #}
+                {% if team_league == 'MLB' %}
+                <p>{{ team_name }} juega en la MLB, la liga de béisbol más importante del mundo. La temporada regular se extiende de abril a septiembre, con postemporada en octubre. Los juegos de {{ team_name }} se transmiten en diversas plataformas en México, USA y Latinoamérica. En DondeVer.app te mostramos los canales y horarios actualizados para cada juego.</p>
+                {% else %}
+                <p>{{ team_name }} juega en la {{ team_league }}, una liga de béisbol de temporada invernal. Los canales que la transmiten cambian según el partido y el país, así que en DondeVer.app publicamos el canal confirmado de cada juego —no el habitual— en la sección de partidos de arriba.</p>
+                {% endif %}
                 {% elif team_sport == 'basketball' %}
                 <h3>{{ team_name }} en la {{ team_league }} — Temporada actual</h3>
                 <p>{{ team_name }} es uno de los equipos de la {{ team_league }}, la liga de baloncesto más seguida del planeta. La temporada regular de la NBA va de octubre a abril, seguida por los playoffs y las Finales. Los partidos de {{ team_name }} se pueden ver en México, USA y Latinoamérica a través de varios canales y plataformas de streaming que actualizamos a diario en DondeVer.app.</p>

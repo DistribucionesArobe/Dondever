@@ -9234,8 +9234,18 @@ def _build_team_faq(*, team_name, team_sport, team_league, stats, games,
         # caído SIEMPRE al texto genérico sin dar ningún error: un fallo mudo.
         _p = (upcoming_games or [None])[0]
         _fecha_prox = _rival_prox = ""
+        # La zona horaria de la liga, no la de México. format_mx_day_time ya
+        # acepta `tz` —y su docstring dice que ese parámetro existe POR la LVBP
+        # y la FUTVE— pero esta llamada no se lo pasaba. Resultado visto en
+        # producción el 01/12/2026 en /equipo/navegantes-del-magallanes: el
+        # hero y el calendario decían "Miércoles 2 · 7:00 PM (hora de
+        # Venezuela)" y este FAQ, en la MISMA página, decía "Miércoles 2 ·
+        # 5:00 PM". Es el mismo bug de la tarea #425, que se arregló en el
+        # título y el H1 y se quedó a medias aquí. Y este texto va al JSON-LD,
+        # así que la hora equivocada es la que puede acabar en el buscador.
+        _tz_liga, _, _tz_lbl = _tz_de_liga(team_league)
         if isinstance(_p, dict):
-            _fecha_prox = format_mx_day_time(_p.get("date", "")) or ""
+            _fecha_prox = format_mx_day_time(_p.get("date", ""), tz=_tz_liga) or ""
             # El rival sale de comparar el nombre del equipo con el local. Con
             # el nombre LARGO casa; con el corto no, y entonces devolvía el
             # propio equipo: "El próximo partido de Guardians es el 19 feb
@@ -9256,7 +9266,7 @@ def _build_team_faq(*, team_name, team_sport, team_league, stats, games,
         if _fecha_prox:
             faq.append({
                 "q": f"¿Cuál es la programación de {team_name}?",
-                "a": f"El próximo partido de {team_name} es el {_fecha_prox}"
+                "a": f"El próximo partido de {team_name} es el {_fecha_prox} ({_tz_lbl})"
                      + (f" ante {_rival_prox}" if _rival_prox else "") + ". "
                      f"Arriba está el calendario completo con rival, fecha y el "
                      f"canal de cada partido en cuanto se confirma."
@@ -9359,9 +9369,25 @@ def _build_team_faq(*, team_name, team_sport, team_league, stats, games,
             answer = (f"La disponibilidad gratuita de {team_league} varía por país. "
                       f"Consulta esta página el día del partido para ver las opciones de transmisión disponibles.")
     elif team_sport == "beisbol":
-        answer = (f"MLB.TV y Apple TV+ ocasionalmente ofrecen juegos gratuitos de {team_name}. "
-                  f"En TV de paga, ESPN transmite juegos selectos. El 'Free Game of the Day' de MLB.TV "
-                  f"rota entre diferentes equipos.")
+        # Esta respuesta le ofrecía MLB.TV, Apple TV+ y el "Free Game of the Day"
+        # a los 69 equipos de béisbol del sitio. 39 de ellos no son de MLB: son de
+        # la LMB, la LMP, la LVBP y la LIDOM. Visto en producción el 01/12/2026 en
+        # /equipo/navegantes-del-magallanes, que es la ficha de la LVBP con más
+        # impresiones: le decía a un venezolano que viera a Magallanes por MLB.TV.
+        # Va en el FAQ con schema, que es justo lo que Google puede mostrar como
+        # respuesta, así que era una afirmación falsa de canal publicada y marcada.
+        if team_league == "MLB":
+            answer = (f"MLB.TV y Apple TV+ ocasionalmente ofrecen juegos gratuitos de {team_name}. "
+                      f"En TV de paga, ESPN transmite juegos selectos. El 'Free Game of the Day' de MLB.TV "
+                      f"rota entre diferentes equipos.")
+        else:
+            # Sin nombrar canal: los confirmados de cada partido ya están arriba en
+            # la propia página, y nombrarlos aquí es repetir sin saber si siguen
+            # valiendo. Mejor decir lo que sabemos y señalar dónde está el dato.
+            answer = (f"Depende del partido y del país: los canales de la {team_league} cambian "
+                      f"entre jornadas y entre mercados. En la sección de partidos de arriba "
+                      f"aparece el canal confirmado de cada juego de {team_name}, y cuando todavía "
+                      f"no hay uno confirmado para tu país lo decimos en vez de suponerlo.")
     elif team_sport == "basketball":
         # El básquet del sitio ya NO es sólo la NBA: están la LNBP mexicana, la
         # Liga Endesa, la Liga Femenina y, desde el 22/11/2026, los 18 equipos
@@ -9428,11 +9454,24 @@ def _build_team_faq(*, team_name, team_sport, team_league, stats, games,
                  f"Consulta la posición actual de {team_name} en la tabla arriba."
         })
     elif team_sport == "beisbol":
-        faq.append({
-            "q": f"¿Qué posición tiene {team_name} en su división?",
-            "a": f"En MLB, cada división tiene 5 equipos y los ganadores de cada una clasifican a postemporada. "
-                 f"También hay 3 Wild Cards por liga. Consulta las estadísticas de {team_name} arriba para ver su posición actual."
-        })
+        # La pregunta misma era falsa fuera de MLB: la LVBP tiene 8 equipos y la
+        # LIDOM 6, en tabla única, sin divisiones. Preguntar "¿en qué división?"
+        # y responder con el formato de MLB es inventar dos veces. No se sustituye
+        # por el formato de cada liga invernal porque no lo tengo verificado;
+        # se pregunta lo que la propia página SÍ puede responder: la tabla.
+        if team_league == "MLB":
+            faq.append({
+                "q": f"¿Qué posición tiene {team_name} en su división?",
+                "a": f"En MLB, cada división tiene 5 equipos y los ganadores de cada una clasifican a postemporada. "
+                     f"También hay 3 Wild Cards por liga. Consulta las estadísticas de {team_name} arriba para ver su posición actual."
+            })
+        else:
+            faq.append({
+                "q": f"¿En qué puesto va {team_name} en la {team_league}?",
+                "a": f"La tabla de posiciones de la {team_league} está más arriba en esta página, "
+                     f"con los partidos jugados, ganados y perdidos de {team_name} y de todos los "
+                     f"equipos de la liga. Se actualiza cada hora."
+            })
     elif team_sport == "basketball":
         faq.append({
             "q": f"¿{team_name} va a Playoffs?",
