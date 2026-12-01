@@ -6,6 +6,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ seo_title }}</title>
+    {# Combinación equipo×país que el sitemap NO publica (ver _paises_de_equipo
+       en server.py). La página responde y sirve a quien llegue, pero no pide
+       sitio en el índice: son las delgadas que engordan "Descubierta:
+       actualmente sin indexar". 'follow' para que el robot siga hacia la
+       ficha del equipo, que sí queremos indexada. #}
+    {% if noindex %}<meta name="robots" content="noindex, follow">{% endif %}
     <meta name="description" content="{{ seo_desc }}">
     <meta property="og:title" content="{{ seo_title }}">
     <meta property="og:description" content="{{ seo_desc }}">

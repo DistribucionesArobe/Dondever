@@ -12537,7 +12537,42 @@ async def team_country_page(request: Request, team_slug: str, country_slug: str)
     if _tip_liga:
         country_tip = _tip_liga
 
-    all_countries = [(cs, cd["name"], cd["flag"]) for cs, cd in TEAM_COUNTRY_SEO.items()]
+    # MISMA fuente que el sitemap y que el aviso de diáspora. Antes salía de
+    # TEAM_COUNTRY_SEO entero —los once países— y eso contradecía la poda del
+    # 24/10/2026: el sitemap publica 3 países por equipo de FUTVE y la página
+    # enlazaba a los 11. Medido en producción el 30/11/2026, los enlaces
+    # internos sostenían 14 equipos × 8 = 112 páginas que decidimos NO publicar
+    # por delgadas, y que además afirman un canal sin confirmar: en
+    # /equipo/deportivo-tachira/en/argentina el bloque "Canales en Argentina
+    # para Liga FUTVE" decía "ESPN Latinoamérica / Disney+" con un texto de
+    # relleno que habla de la Liga Profesional argentina, no de la FUTVE.
+    #
+    # El mismo fallo ya se había corregido en _paises_diaspora (su docstring lo
+    # cuenta: la plantilla tenía diez países a mano) pero este bloque se quedó
+    # fuera, y lo usa team_country.html en DOS sitios: la fila de chips de
+    # arriba y "{equipo} en otros países" del pie.
+    #
+    # Las ligas no podadas no pierden nada: _paises_de_equipo devuelve _TODOS
+    # para los equipos autodescubiertos y la lista de _MERCADOS_FICHA para las
+    # grandes, que es donde ya estaban los once.
+    _cs_validos = _paises_de_equipo(team_slug)
+    # Cortar los enlaces NO basta, y el aviso vino de fuera: estas páginas ya
+    # existen, responden 200 y Google ya las descubrió. Quitarlas del listado
+    # sin más las deja huérfanas y vivas, que es justo lo que se queda meses
+    # en "Descubierta: actualmente sin indexar" sin bajar nunca. Con noindex,
+    # follow, Google las SACA del índice y el informe baja de verdad.
+    #
+    # No se devuelve 404: la página no está rota, solo es una combinación que
+    # decidimos no publicar. Y 'follow' deja que el robot siga los enlaces de
+    # dentro hacia la ficha del equipo, que sí queremos.
+    noindex = country_slug not in _cs_validos
+    if noindex:
+        # La página actual existe y responde: no se esconde a sí misma del
+        # listado, o el usuario que llegó aquí desde Google se queda sin ver
+        # dónde está parado.
+        _cs_validos = [country_slug, *_cs_validos]
+    all_countries = [(cs, TEAM_COUNTRY_SEO[cs]["name"], TEAM_COUNTRY_SEO[cs]["flag"])
+                     for cs in _cs_validos if cs in TEAM_COUNTRY_SEO]
 
     # ── Local time for the visitor's country (GSC: geo pages are our best CTR) ──
     from zoneinfo import ZoneInfo as _ZI
@@ -12871,6 +12906,7 @@ async def team_country_page(request: Request, team_slug: str, country_slug: str)
         "games": games,
         "next_game": next_game,
         "all_countries": all_countries,
+        "noindex": noindex,
         "format_mx_time": format_mx_time,
         "format_local_time": format_local_time,
     })
