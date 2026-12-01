@@ -2910,7 +2910,17 @@ TEAM_LEAGUE_MAP = {
 
 # ── TheSportsDB helpers for team pages ──
 
-_sportsdb_events_cache = TTLCache(maxsize=20, ttl=1800)  # 30 min
+# MEDIDO en los logs de Render (27/11): este caché compartido tenía cupo para
+# 20 claves y lo usan CUATRO familias de claves —sdb_past, sdb_next,
+# sdb_standings y sdb_team— sobre 23 ligas de TheSportsDB. Solo past+next ya
+# son 46 claves peleando por 20 huecos: cada visita desalojaba a la anterior y
+# volvía a pedir a la API. Eso es lo que disparaba los "429 Too Many Requests"
+# del log, y por eso /liga/asobal salía sin próxima jornada. 320 cubre las 4
+# familias con margen; cada valor es una lista de ~15 eventos, no pesa.
+_sportsdb_events_cache = TTLCache(maxsize=320, ttl=1800)  # 30 min
+# Último resultado BUENO de past/next por liga. Durante un 429 devolvemos esto
+# en vez de una lista vacía, que es lo que dejaba la página en blanco.
+_sportsdb_events_stale = TTLCache(maxsize=320, ttl=21600)  # 6 h
 _sportsdb_standings_cache = TTLCache(maxsize=10, ttl=3600)  # 1 hour
 _sportsdb_team_cache = TTLCache(maxsize=60, ttl=86400)  # 24 hours
 
@@ -3303,15 +3313,24 @@ async def fetch_sportsdb_past_events(league_id: str) -> list[dict]:
     if cache_key in _sportsdb_events_cache:
         return _sportsdb_events_cache[cache_key]
 
+    import time as _time
+    global _sportsdb_blocked_until
+    if _time.time() < _sportsdb_blocked_until:
+        return _sportsdb_events_stale.get(cache_key, [])
+
     url = f"https://www.thesportsdb.com/api/v1/json/{SPORTSDB_KEY}/eventspastleague.php?id={league_id}"
     async with httpx.AsyncClient(timeout=12) as client:
         try:
             resp = await client.get(url)
+            if resp.status_code == 429:
+                _sportsdb_blocked_until = _time.time() + 1800
+                logger.warning("TheSportsDB rate limited (429) en eventspastleague — 30 min de pausa")
+                return _sportsdb_events_stale.get(cache_key, [])
             resp.raise_for_status()
             data = resp.json()
         except Exception as e:
             logger.warning(f"SportsDB past events error for league {league_id}: {e}")
-            return []
+            return _sportsdb_events_stale.get(cache_key, [])
 
     events = data.get("events") or []
     results = []
@@ -3327,6 +3346,8 @@ async def fetch_sportsdb_past_events(league_id: str) -> list[dict]:
             "date": ev.get("strTimestamp") or ev.get("dateEvent", ""),
         })
     _sportsdb_events_cache[cache_key] = results
+    if results:
+        _sportsdb_events_stale[cache_key] = results
     return results
 
 
@@ -3336,15 +3357,24 @@ async def fetch_sportsdb_next_events(league_id: str) -> list[dict]:
     if cache_key in _sportsdb_events_cache:
         return _sportsdb_events_cache[cache_key]
 
+    import time as _time
+    global _sportsdb_blocked_until
+    if _time.time() < _sportsdb_blocked_until:
+        return _sportsdb_events_stale.get(cache_key, [])
+
     url = f"https://www.thesportsdb.com/api/v1/json/{SPORTSDB_KEY}/eventsnextleague.php?id={league_id}"
     async with httpx.AsyncClient(timeout=12) as client:
         try:
             resp = await client.get(url)
+            if resp.status_code == 429:
+                _sportsdb_blocked_until = _time.time() + 1800
+                logger.warning("TheSportsDB rate limited (429) en eventsnextleague — 30 min de pausa")
+                return _sportsdb_events_stale.get(cache_key, [])
             resp.raise_for_status()
             data = resp.json()
         except Exception as e:
             logger.warning(f"SportsDB next events error for league {league_id}: {e}")
-            return []
+            return _sportsdb_events_stale.get(cache_key, [])
 
     # Default channels for this league (TheSportsDB rarely has TV data for LatAm leagues)
     _slug = next((s for s, i in SPORTSDB_LEAGUE_MAP.items() if i == str(league_id)), "")
@@ -3383,6 +3413,7 @@ async def fetch_sportsdb_next_events(league_id: str) -> list[dict]:
     # ellos al día siguiente. Reintentar es baratísimo comparado con eso.
     if results:
         _sportsdb_events_cache[cache_key] = results
+        _sportsdb_events_stale[cache_key] = results
     return results
 
 
