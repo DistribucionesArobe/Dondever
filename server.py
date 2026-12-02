@@ -9181,7 +9181,13 @@ def _build_team_faq(*, team_name, team_sport, team_league, stats, games,
         # así que una IA puede citarlo como horario vigente.
         _g0 = games[0] if games else {}
         _vivo_o_por_jugar = (_g0.get("status") or {}).get("state") in ("pre", "in")
-        _hora = format_mx_time(_g0.get("date", "")) if _vivo_o_por_jugar else ""
+        # Zona de la liga, igual que en la rama de "hoy no juega". El 01/12 arreglé
+        # SOLO esa otra rama y esta se quedó igual, así que el 02/12, con partido,
+        # la misma página decía 7:00 PM VE en el H1 y 5:00 PM aquí. El mismo fallo
+        # que yo había señalado, repetido por mí en el arreglo. format_mx_time
+        # acepta `tz` desde el principio; bastaba con pasárselo.
+        _tz_liga_hoy, _, _tz_lbl_hoy = _tz_de_liga(team_league)
+        _hora = format_mx_time(_g0.get("date", ""), tz=_tz_liga_hoy) if _vivo_o_por_jugar else ""
         if _hora:
             # Los canales de ESTE partido, no los de los dos de hoy: con
             # doblete, ch_str mezcla los del segundo juego con la hora del
@@ -9194,14 +9200,14 @@ def _build_team_faq(*, team_name, team_sport, team_league, stats, games,
             _ch0_str = ", ".join(_ch0[:5]) or ch_str
             faq.append({
                 "q": f"¿A qué hora juegan {team_name} hoy y en qué canal?",
-                "a": f"{team_name} juega hoy a las {_hora} (hora de México) y se "
+                "a": f"{team_name} juega hoy a las {_hora} ({_tz_lbl_hoy}) y se "
                      f"transmite por {_ch0_str}. Arriba está el horario convertido "
                      f"a la hora de tu país."
             })
         faq.append({
             "q": f"¿Dónde puedo mirar a {team_name}?",
             "a": f"Puedes mirar a {team_name} por {ch_str}."
-                 + (f" Hoy juegan a las {_hora}, hora de México." if _hora else "")
+                 + (f" Hoy juegan a las {_hora}, {_tz_lbl_hoy}." if _hora else "")
         })
     else:
         faq.append({
@@ -9441,8 +9447,17 @@ def _build_team_faq(*, team_name, team_sport, team_league, stats, games,
                 _hoy_gratis.append(_c)
     if _hoy_gratis:
         _lista = " y ".join(_hoy_gratis[:2])
+        # SUSTITUYE la respuesta general, no se le antepone. Al anteponerla el
+        # 02/12/2026 salía esto en /equipo/navegantes-del-magallanes: "Hoy sí: el
+        # partido se transmite GRATIS por Meridiano TV y Televen, en TV abierta y
+        # sin suscripción. Depende del partido y del país: los canales de la LVBP
+        # cambian entre jornadas y entre mercados." Dos frases seguidas que se
+        # contradicen. Cuando hay un canal gratis CONFIRMADO para hoy, el dato
+        # concreto es la respuesta; la coletilla general sobra y resta.
         answer = (f"Hoy sí: el partido de {team_name} se transmite GRATIS por {_lista}, "
-                  f"en TV abierta y sin suscripción. " + answer)
+                  f"en TV abierta y sin suscripción. El canal cambia de un partido a "
+                  f"otro, así que la sección de partidos de arriba lleva el confirmado "
+                  f"de cada juego.")
     faq.append({"q": f"¿Cómo ver a {team_name} en vivo gratis?", "a": answer})
 
     # ── 6. Liga-specific bonus question ──
