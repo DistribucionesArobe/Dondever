@@ -930,7 +930,28 @@ class HTMLCacheMiddleware(BaseHTTPMiddleware):
                      else _HOME_CACHE)
         else:
             store = _HTML_CACHE
-        key = path + ("?" + str(request.query_params) if request.query_params else "")
+        # La FECHA de México entra en la clave. Sin ella, un render de un día
+        # puede servirse al día siguiente, y lo medimos dos veces el 02/12/2026:
+        #
+        #  1. /equipo/navegantes-del-magallanes devolvía el render de "martes 1
+        #     de diciembre" a las 09:33 hora de México del día 2. Más de nueve
+        #     horas de desfase con un TTL de 30 minutos. La misma URL con ?z=
+        #     devolvía la de hoy.
+        #  2. El fragmento de /canal/ivc en Google decía "Hoy IVC no tiene
+        #     partidos en nuestra programación" el mismo día que la página,
+        #     pedida en ese momento, listaba 2 partidos.
+        #
+        # El segundo es el que cuesta dinero: en "ivc en vivo" —1.040
+        # impresiones y posición 9,1— la intención es "¿hay algo hoy?", y el
+        # resultado contesta que no justo cuando sí. Nadie pulsa eso.
+        #
+        # No sé la causa raíz y esto no la busca: es una barrera. Con la fecha
+        # en la clave, un render de otro día natural no se puede servir, venga
+        # el fallo de donde venga. No crece la memoria: el maxsize no cambia y
+        # las entradas del día anterior caducan solas por TTL.
+        _dia_mx = datetime.now(TZ_MX).strftime("%Y%m%d")
+        key = (_dia_mx + "|" + path
+               + ("?" + str(request.query_params) if request.query_params else ""))
         hit = store.get(key)
         # Si no está en el caché normal, puede estar en el largo (páginas sin
         # nada hoy). Se mira después para que una entrada fresca del normal
