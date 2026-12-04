@@ -3045,6 +3045,24 @@ async def compute_sportsdb_standings(league_id: str) -> list[dict]:
     Compute W/L standings from TheSportsDB season events.
     Returns list of dicts compatible with fetch_standings() output.
     """
+    # El id TIENE que ser numérico. No todo lo que lleva el prefijo
+    # "sportsdb:" es un id de la API: LIDOM se añadió a mano y su entrada es
+    # "sportsdb:lidom", un marcador (ver el comentario junto a
+    # SPORTSDB_LEAGUE_MAP, que ya se defiende de lo mismo).
+    #
+    # CAÍDA EN PRODUCCIÓN, medida el 04/12/2026. Las SEIS fichas de la LIDOM
+    # —Licey, Águilas, Escogido, Estrellas, Gigantes y Toros— devolvían 503
+    # con {"error":"temporalmente no disponible"}, o sea el manejador global
+    # convirtiendo un fallo real. Y /liga/lidom responde 200 y las enlaza a
+    # las seis, así que Googlebot entraba y se comía un 5xx.
+    #
+    # La cadena: get_team_stats parte "sportsdb:lidom" por los dos puntos y
+    # llama aquí con league_id="lidom" → eventsseason.php?id=lidom devuelve
+    # 200 con "events" como CADENA en vez de lista → el bucle itera sus
+    # caracteres → ev.get() sobre un str → AttributeError.
+    if not str(league_id).isdigit():
+        return []
+
     cache_key = f"sdb_standings:{league_id}"
     if cache_key in _sportsdb_standings_cache:
         return _sportsdb_standings_cache[cache_key]
@@ -3079,10 +3097,19 @@ async def compute_sportsdb_standings(league_id: str) -> list[dict]:
             _es_futbol = _t[0] == "soccer"
             break
 
-    events = data.get("events") or []
+    # Red por si la API responde 200 con "events" como cadena —un mensaje de
+    # error, un aviso de cuota— en vez de lista. Un id válido hoy puede traer
+    # eso mañana, y el precio de no cubrirlo es tumbar la ficha entera con un
+    # 503. Es lo que pasó con la LIDOM; esto protege también a LVBP, LMP, LMB
+    # y LNBP, que sí tienen id numérico.
+    events = data.get("events")
+    if not isinstance(events, list):
+        events = []
     teams = {}  # team_name → {w, l, team_id, badge}
 
     for ev in events:
+        if not isinstance(ev, dict):
+            continue
         if ev.get("strStatus") != "FT":
             continue
         hs = ev.get("intHomeScore")
@@ -3332,9 +3359,16 @@ async def fetch_sportsdb_past_events(league_id: str) -> list[dict]:
             logger.warning(f"SportsDB past events error for league {league_id}: {e}")
             return _sportsdb_events_stale.get(cache_key, [])
 
-    events = data.get("events") or []
+    # Misma red que en compute_sportsdb_standings: "events" puede llegar como
+    # cadena (mensaje de error de la API, id no numérico como "lidom") y el
+    # bucle iteraría sus caracteres hasta reventar con AttributeError.
+    events = data.get("events")
+    if not isinstance(events, list):
+        events = []
     results = []
     for ev in events:
+        if not isinstance(ev, dict):
+            continue
         results.append({
             "id": ev.get("idEvent", ""),
             "home": ev.get("strHomeTeam", ""),
@@ -3383,9 +3417,14 @@ async def fetch_sportsdb_next_events(league_id: str) -> list[dict]:
         info = CHANNEL_ALIASES.get(ch, {})
         _default_chs.append({"name": info.get("name", ch), "country": info.get("country", "MX")})
 
-    events = data.get("events") or []
+    # Misma red que arriba: "events" puede venir como cadena.
+    events = data.get("events")
+    if not isinstance(events, list):
+        events = []
     results = []
     for ev in events:
+        if not isinstance(ev, dict):
+            continue
         chs = []
         tv = (ev.get("strTVStation") or "").strip()
         if tv:
