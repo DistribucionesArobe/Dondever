@@ -7532,6 +7532,107 @@ async def ads_txt():
     return "google.com, pub-2576227882415709, DIRECT, f08c47fec0942fa0\n"
 
 
+# El fichero de verificación de IndexNow: https://dondever.app/{clave}.txt
+#
+# El protocolo exige la clave publicada en la raíz con ese nombre exacto y ese
+# contenido: así comprueba que quien manda las URLs es el dueño del sitio.
+#
+# Se registra como ruta LITERAL, no como "/{clave}.txt". Esa versión
+# paramétrica fue mi primer intento y habría roto el sitio: Starlette resuelve
+# por orden de declaración, así que "/{clave}.txt" se habría tragado
+# /robots.txt —declarado justo debajo— y le habría devuelto 404 a todos los
+# rastreadores. Construyendo la ruta con el valor de la clave no hay comodín
+# que pueda capturar nada más.
+#
+# Si no hay INDEXNOW_KEY en el entorno, no se registra nada y el sitio queda
+# exactamente como estaba: esto es una mejora, no una dependencia.
+_INDEXNOW_KEY = (os.getenv("INDEXNOW_KEY", "") or "").strip()
+if _INDEXNOW_KEY:
+    @app.get(f"/{_INDEXNOW_KEY}.txt", response_class=PlainTextResponse,
+             include_in_schema=False)
+    async def indexnow_key_file():
+        return _INDEXNOW_KEY
+
+
+@app.get("/api/internal/indexnow")
+async def api_indexnow(token: str = "", dry: int = 0):
+    """Avisa a IndexNow de las páginas que cambian HOY. Para un cron externo.
+
+    `dry=1` arma la lista y la devuelve SIN enviarla. Sirve para revisar qué
+    se mandaría antes de mandarlo, que es como hay que probar esto: una vez
+    enviada una URL, no se puede retirar el aviso.
+
+    Qué entra, y por qué solo esto:
+      · la portada, que cambia cada día entero;
+      · /partido/ de los juegos de hoy, que es donde se confirma el canal;
+      · /equipo/ de los que juegan hoy — su propio <title> lleva la hora y el
+        canal del partido de hoy, así que caduca a diario;
+      · /canal/ de los que transmiten hoy, que es el caso que nos reventó el
+        fragmento en el buscador;
+      · /liga/ de las ligas con partido hoy.
+
+    Qué NO entra: las ~5.000 páginas del sitemap. /sobre-nosotros no cambia
+    porque sea martes, y mandar lo que no ha cambiado es la forma conocida de
+    que IndexNow deje de hacerte caso.
+    """
+    if not token or token != os.getenv("ADMIN_TOKEN", ""):
+        return JSONResponse(status_code=403, content={"error": "forbidden"})
+
+    import indexnow as _in
+    from urllib.parse import urlparse
+
+    host = urlparse(APP_URL).netloc
+    urls: list[str] = [f"{APP_URL}/"]
+
+    try:
+        games = await get_todays_games()
+    except Exception as e:
+        logger.warning("IndexNow: no se pudieron leer los juegos de hoy: %s", e)
+        return JSONResponse(status_code=200,
+                            content={"ok": False, "razon": f"{type(e).__name__}", "enviadas": 0})
+
+    equipos: set[str] = set()
+    canales: set[str] = set()
+    ligas: set[str] = set()
+
+    for g in (games or []):
+        if not isinstance(g, dict):
+            continue
+        # Sin rival confirmado no hay página que valga la pena anunciar: es
+        # justo la ficha delgada que ya nos costó presupuesto de rastreo.
+        _h = (g.get("home") or {}).get("name", "")
+        _a = (g.get("away") or {}).get("name", "")
+        if not _h or not _a or _h == "TBD" or _a == "TBD":
+            continue
+
+        urls.append(f"{APP_URL}{_game_url(g)}")
+
+        for _n in (_h, _a):
+            _s = _slugify_team(_n)
+            if _s and _s in POPULAR_TEAMS:
+                equipos.add(_s)
+
+        for _b in (g.get("broadcasts") or []):
+            _c = _nombre_canal(_b)
+            if _c:
+                _cs = _slugify_channel(_c)
+                if _cs:
+                    canales.add(_cs)
+
+        _lg = g.get("league_slug") or g.get("league") or ""
+        if isinstance(_lg, str) and _lg:
+            ligas.add(_lg)
+
+    urls += [f"{APP_URL}/equipo/{s}" for s in sorted(equipos)]
+    urls += [f"{APP_URL}/canal/{s}" for s in sorted(canales)]
+    urls += [f"{APP_URL}/liga/{s}" for s in sorted(ligas) if s in LEAGUES]
+
+    if dry:
+        return {"ok": True, "dry_run": True, "total": len(urls), "urls": urls}
+
+    return await _in.submit(urls, host=host)
+
+
 @app.get("/robots.txt", response_class=PlainTextResponse)
 async def robots_txt():
     """Robots.txt for search engine crawlers."""
