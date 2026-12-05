@@ -48,11 +48,28 @@ import httpx
 
 logger = logging.getLogger("dondever.indexnow")
 
-# El endpoint genérico reparte el aviso entre los buscadores que soportan el
-# protocolo (Bing, Yandex, Seznam, Naver). No usamos el de Bing directamente
-# para no atarnos a uno solo: hoy el que nos importa es Bing, pero el coste de
-# avisar a todos es el mismo.
-INDEXNOW_ENDPOINT = "https://api.indexnow.org/indexnow"
+# Vamos al endpoint de Bing, no al genérico api.indexnow.org.
+#
+# MEDIDO el 05/12/2026, y por eso está escrito aquí. El primer envío real a
+# api.indexnow.org devolvió 403 con las 292 URLs del día. 403 significa, según
+# la documentación, "key not valid (key not found, file found but key not in
+# the file)". Comprobamos lo obvio antes de tocar nada:
+#
+#   · el fichero https://dondever.app/<clave>.txt responde 200 con la clave
+#   · host y keyLocation del payload salen bien de APP_URL
+#   · robots.txt no bloquea el fichero
+#
+# Todo correcto. Entonces mandamos UNA url al endpoint de Bing con la MISMA
+# clave: https://www.bing.com/indexnow?url=...&key=... → 200 OK. O sea que la
+# clave es válida y quien la rechaza es el endpoint genérico, no Bing.
+#
+# No perdemos alcance: la especificación obliga a los buscadores adheridos a
+# compartir entre ellos las URLs recibidas ("submitted URLs will be
+# automatically shared with all other participating search engines"). Y Bing
+# es justo el que nos importa: 2,91% de CTR contra el 1,9% de Google, y su
+# consulta número uno es "nfl hoy", o sea público de EE.UU., que paga 304 MXN
+# de RPM contra los 18 de Venezuela.
+INDEXNOW_ENDPOINT = "https://www.bing.com/indexnow"
 
 # La clave se lee del entorno. Si no está, el módulo se queda callado y no
 # rompe nada: es una mejora, no una dependencia. Generarla es un hex de 32
