@@ -378,6 +378,22 @@
         <p class="ch-note">Sale de los partidos que hemos registrado nosotros, as&iacute; que empieza el d&iacute;a que empezamos a guardarlos. La programaci&oacute;n puede cambiar.</p>
         {% endif %}
 
+        {#- Guía del canal. Hasta el 05/12/2026 esta plantilla no enlazaba a
+            NINGUNA guía, y la de "cómo ver TUDN en Estados Unidos" recibía un
+            solo enlace interno, enterrado en /donde-ver-en-estados-unidos.
+            O sea que /canal/tudn, que sale en el buscador para "ver tudn en
+            vivo por internet", no llevaba a la página que contesta eso.
+            Va ANTES de las preguntas frecuentes porque para el que llega
+            desde EE.UU. la guía ES la respuesta, no un extra. -#}
+        {% if guias_canal %}
+        <h2>C&oacute;mo verlo</h2>
+        <ul class="ch-guias">
+            {% for titulo, url in guias_canal %}
+            <li><a href="{{ url }}" class="ch-link">{{ titulo }} &rarr;</a></li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+
         <h2>Preguntas frecuentes</h2>
         <div class="ch-faq">
             <p><b>&iquest;Qu&eacute; est&aacute;n pasando ahora en {{ channel_name }}?</b> {% if live_count %}En este momento hay {{ live_count }} partido{{ 's' if live_count != 1 else '' }} en vivo; lo ves arriba con el marcador actualizado.{% elif total_games %}Hoy hay {{ total_games }} partido{{ 's' if total_games != 1 else '' }} programado{{ 's' if total_games != 1 else '' }} en {{ channel_name }}; arriba est&aacute; el horario de cada uno.{% else %}Hoy no tenemos partidos programados en {{ channel_name }}. Arriba aparecen los pr&oacute;ximos d&iacute;as.{% endif %}</p>

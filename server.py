@@ -2997,6 +2997,24 @@ async def _channel_week(channel_slug: str, days: int = _SEMANA_DIAS) -> list:
     return out
 
 
+# Guías que responden "cómo ver ESTE canal", por slug de canal.
+#
+# Escrito a mano y corto a propósito: solo entra la guía que contesta la
+# pregunta del que llega a /canal/<x>. Las guías de liga ("dónde ver la NFL en
+# México") NO van aquí aunque el canal dé esa liga; serían ruido.
+#
+# El slug tiene que ser el canónico, el que deja _canon_channel_slug, porque
+# esto se consulta DESPUÉS del redirect 301 de las variantes viejas.
+_GUIAS_POR_CANAL: dict[str, list[tuple[str, str]]] = {
+    "tudn": [
+        ("Cómo ver TUDN desde Estados Unidos", "/guia/como-ver-tudn-en-usa"),
+    ],
+    "fox-sports-mx": [
+        ("Cómo ver Fox Sports en México", "/guia/como-ver-fox-sports-en-mexico"),
+    ],
+}
+
+
 @app.get("/canal/{channel_slug}", response_class=HTMLResponse)
 async def canal_page(request: Request, channel_slug: str, date: Optional[str] = Query(None)):
     """Per-channel page — all games airing on a specific channel today."""
@@ -3111,10 +3129,28 @@ async def canal_page(request: Request, channel_slug: str, date: Optional[str] = 
         except Exception as e:  # la base puede estar caída; la página no se cae con ella
             logger.warning("histórico de canal no disponible para %s: %s", channel_slug, e)
 
+    # ── Guías del canal ──────────────────────────────────────────────────
+    # POR QUÉ, medido el 05/12/2026: canal.html no enlazaba a NINGUNA guía.
+    # Cero. Y templates/guides/ tiene 29, de las cuales UNA apunta a Estados
+    # Unidos (como-ver-tudn-en-usa), que es el 41,4% de los ingresos con el
+    # 7,2% de las visitas: RPM 304,36 contra los 18,36 de Venezuela.
+    #
+    # Esa guía recibía UN enlace interno, enterrado en la lista de
+    # /donde-ver-en-estados-unidos. Mientras tanto /canal/tudn rankea en la
+    # posición 51,5 para "ver tudn en vivo por internet" con 100% de CTR: la
+    # página que sale en el buscador y la página que responde la pregunta no
+    # se hablaban entre ellas. Es el mismo patrón que tumbó a la ASOBAL.
+    #
+    # El mapa es explícito a propósito. Enganchar guías por liga —"este canal
+    # da NFL, le pongo la guía de NFL"— llenaría las fichas de enlaces que no
+    # responden lo que vino a buscar el visitante.
+    guias_canal = _GUIAS_POR_CANAL.get(channel_slug, [])
+
     _r = templates.TemplateResponse(
         request,
         "canal.html",
         context={
+            "guias_canal": guias_canal,
             "channel_name": channel_name,
             "channel_slug": channel_slug,
             "channel_games": channel_games,
