@@ -60,7 +60,7 @@ def text(draw, value, y, size=64, color=INK, width=900):
 def load_badge(team):
     try:
         url = team.get('logo', '')
-        if url.startswith('https://a.espncdn.com/'):
+        if url.startswith(('https://a.espncdn.com/', 'https://r2.thesportsdb.com/')):
             response = httpx.get(url, timeout=15)
             response.raise_for_status()
             image = Image.open(io.BytesIO(response.content)).convert('RGBA')

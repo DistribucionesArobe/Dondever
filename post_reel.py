@@ -10,13 +10,14 @@ from pathlib import Path
 import httpx
 from generate_instagram import get_todays_games, TZ_MX
 from generate_reel_stadium import render
+from social_games import fetch_social_games, select_games
 
 BASE = os.getenv('DONDEVER_URL', 'https://dondever.app').rstrip('/')
 GRAPH = 'https://graph.facebook.com/v21.0'
 CREDIT = 'All This — Kevin MacLeod (incompetech.com). Licensed under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/ (extracto editado).'
 LEAGUE_TAGS = {
     'liga-mx': '#LigaMX', 'nfl': '#NFL', 'mlb': '#MLB', 'nba': '#NBA',
-    'nhl': '#NHL', 'mls': '#MLS', 'champions': '#ChampionsLeague',
+    'lvbp': '#LVBP', 'nhl': '#NHL', 'mls': '#MLS', 'champions': '#ChampionsLeague',
 }
 
 def reel_caption(game):
@@ -27,10 +28,13 @@ def reel_caption(game):
         f"¿A quién apoyas en {away} vs {home}? Comenta tu equipo. 👇",
         f"🕒 {game['time']} h CDMX · {game['league']}",
     ]
-    if game.get('mx_channels'):
-        lines.append('🇲🇽 México: ' + ' / '.join(game['mx_channels']))
-    if game.get('us_channels'):
-        lines.append('🇺🇸 EE. UU.: ' + ' / '.join(game['us_channels']))
+    for label,key in [('México','mx_channels'),('Venezuela','ve_channels'),('EE. UU.','us_channels')]:
+        if game.get(key):
+            lines.append(label+': '+' / '.join(game[key]))
+    if game.get('display_zone')=='VENEZUELA':
+        lines.insert(2, f"🇻🇪 {game['display_time']} h Venezuela")
+    if game.get('schedule_only'):
+        lines.append('Canales de este partido por confirmar; consulta la agenda actualizada.')
     lines.extend([
         'Guarda este Reel para tener el horario a la mano.',
         'Más horarios y canales en DondeVer.app · Enlace en el perfil.',
@@ -41,16 +45,8 @@ def reel_caption(game):
     return '\n'.join(lines)
 
 def eligible(games, now):
-    result = []
-    for game in games:
-        try:
-            starts = datetime.fromisoformat(game['starts_at'].replace('Z', '+00:00'))
-            if game['status'] == 'STATUS_SCHEDULED' and starts.astimezone(TZ_MX).date() == now.date() and starts > now + timedelta(minutes=30) and game.get('channel_verified'):
-                result.append(game)
-        except (KeyError, ValueError):
-            continue
-    priorities = {'nfl':0,'liga-mx':1,'mlb':2,'champions':3,'nba':4}
-    return sorted(result, key=lambda g:(not bool(g.get('mx_channels')),priorities.get(g['league_slug'],5),g['starts_at']))
+    return select_games(games, now)
+
 
 def checked(response):
     response.raise_for_status()
@@ -68,7 +64,7 @@ async def main(dry_run=False):
         if not os.getenv('INSTAGRAM_ACCESS_TOKEN') or not os.getenv('INSTAGRAM_USER_ID'):
             raise RuntimeError('Instagram credentials missing')
         print('Instagram credentials present (not published)')
-    games = eligible(await get_todays_games(now.strftime('%Y%m%d')), now)
+    games = eligible(await fetch_social_games(day), now)
     if not games:
         print('No verified upcoming game today; skipped.'); return
     game = games[0]

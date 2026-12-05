@@ -46,7 +46,7 @@ def layer(game, index, badges, date, preview=False):
         d = ImageDraw.Draw(img)
         # Keep the approved Canva background and brand, while making the
         # fixture itself the opening hook for people who do not know us yet.
-        d.rounded_rectangle((72, 330, 1008, 970), radius=32,
+        d.rounded_rectangle((72, 180, 1008, 1000), radius=32,
                             fill=(3, 20, 33, 242), outline=GREEN, width=3)
         write(d, '¿A QUIÉN APOYAS?', 378, 52, GREEN, condensed=True)
         for key, x in [('away', 300), ('home', 780)]:
@@ -61,7 +61,7 @@ def layer(game, index, badges, date, preview=False):
             write(d, game[key]['name'], 650, 38, WHITE,
                   x=x, width=350, condensed=True)
         write(d, 'VS', 750, 35, GREEN, condensed=True)
-        write(d, f"{game['time']} H CDMX  ·  {game['league']}", 855, 34, WHITE)
+        write(d, f"{game.get('display_time',game['time'])} H {game.get('display_zone','CDMX')}  ·  {game['league']}", 855, 34, WHITE)
         d.rectangle((68, 1035, 760, 1170), fill=(3, 20, 33, 250))
         d.polygon([(78, 1044), (712, 1044), (672, 1140), (78, 1140)], fill=GREEN)
         write(d, 'COMENTA TU EQUIPO', 1073, 39, '#031421', x=385,
@@ -97,24 +97,25 @@ def layer(game, index, badges, date, preview=False):
         write(d,'HORARIO Y CANALES →',1450,32,GREEN)
     elif index==2:
         write(d,'AQUÍ ESTÁ EL HORARIO',350,43,GREEN)
-        write(d,game['time'],455,195,condensed=True)
-        write(d,'HORA CDMX · UTC−6',720,32)
+        write(d,game.get('display_time',game['time']),455,195,condensed=True)
+        write(d,game.get('time_label','HORA CDMX · UTC−6'),720,32)
         write(d,date,800,33,GRAY)
-        markets=[(country,'mx_channels' if country=='MÉXICO' else 'us_channels')
-                 for country in ('MÉXICO','ESTADOS UNIDOS')]
-        available=[(country,' · '.join(game.get(key) or []))
-                   for country,key in markets if game.get(key)]
+        rows=game.get('broadcast_rows') or [
+            {'label':'MÉXICO','channels':game.get('mx_channels',[])},
+            {'label':'ESTADOS UNIDOS','channels':game.get('us_channels',[])}]
+        available=[(row['label'],' · '.join(row['channels'][:2]))
+                   for row in rows[:2] if row.get('channels')]
         card_bottom = 920 + (480 if len(available) > 1 else 310)
         d.rounded_rectangle((100,920,980,card_bottom),radius=34,
                             fill=(3,20,33,245),outline=(160,174,190,100),width=2)
         y=955
         if not available:
-            write(d,'Consulta dónde verlo en DondeVer.app',y,42,width=760)
+            write(d,'Transmisión por confirmar.\nConsulta la agenda actualizada.',y,42,width=760)
         else:
             for country,value in available:
                 write(d,country,y,26,GREEN)
                 y=write(d,value,y+55,44,width=760)+60
-        write(d,'Fuente: agenda ESPN',1480,23,GRAY)
+        write(d,'Fuente: agenda DondeVer',1480,23,GRAY)
     else:
         write(d,'¿A QUIÉN APOYAS?',430,105,condensed=True)
         write(d,f"{game['away']['name']} vs {game['home']['name']}",650,48,width=840,condensed=True)

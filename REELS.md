@@ -24,3 +24,15 @@ The opener uses the exact approved Canva PNG (design DAHXo0VXJ2s). Live data sce
 ## Cover visibility fix
 
 The opening match card is fully visible from frame zero. Publishing explicitly chooses thumb_offset=1000 ms, a fully rendered opening frame, to prevent black/empty grid covers. Existing published covers are not modified by this API setting.
+
+## Facebook and audience priorities (2026-12-05)
+
+GA4 observed period 2026-11-07 through 2026-12-04: Magallanes landing page 1,407 sessions, LVBP 1,184, Leones del Caracas 846, ByM Sport 576, IVC 502, Cruz Azul 466. These are editorial inputs, not a live analytics integration or a growth guarantee.
+
+Both Reel generators now fetch the same-day DondeVer /api/games data, including winter baseball. They rotate LVBP and Liga MX priority, favoring the teams above. League-default rights are not presented as confirmed broadcasts for a particular game. With only the schedule available, the card and caption explicitly say that channels are pending. LVBP displays Venezuelan time as well as CDMX in the caption.
+
+Facebook runs `post_facebook_reel.py` from the existing web service at 18:15 UTC (12:15 Monterrey). The isolated renderer inherits the existing FB_PAGE_ACCESS_TOKEN, verifies the Page identity, uses Meta's start/upload/finish Reel flow and confirms publishing status. A durable daily reservation at /data/reels/facebook.sqlite prevents duplicates and requires inspection after uncertain failures. No new paid service or token transfer is needed. Instagram remains in the existing Render cron at 18:00 UTC.
+
+Facebook's existing 09:30 agenda and 11:00 match feature now use the same editorial priorities and country-labelled broadcasts. Random winners and fabricated reasons have been removed. All Facebook links use UTM parameters.
+
+Validation: `python test_reels.py`, `python test_social_publish.py`; read-only live Page/token check `python post_facebook_reel.py --dry-run`; full preview `python post_facebook_reel.py --render-only /tmp/preview.mp4`. A normal run publishes once; do not reset reservations without checking the remote outcome.

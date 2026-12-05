@@ -6,18 +6,21 @@ Uses Facebook Graph API v19.0 via Page Access Token.
 
 import logging
 import os
-import random
+import asyncio
+from pathlib import Path
+import sys
 import httpx
 from datetime import datetime
 from config import AFFILIATES, APP_URL, TZ_MX, HOME_LEFT_SPORTS, get_short_affiliate_url
 from sports_api import get_todays_games
+from social_games import normalize_game, select_games
 
 logger = logging.getLogger("dondever.facebook")
 
 # ── Facebook Config ─────────────────────────────────────
 FB_PAGE_ID = os.getenv("FB_PAGE_ID", "1151151121408702")
 FB_PAGE_TOKEN = os.getenv("FB_PAGE_ACCESS_TOKEN", "")
-FB_API_VERSION = "v19.0"
+FB_API_VERSION = "v25.0"
 FB_API_BASE = f"https://graph.facebook.com/{FB_API_VERSION}"
 
 # WhatsApp link for CTAs
@@ -93,150 +96,49 @@ def format_channels(broadcasts: list[dict]) -> str:
 
 # ── Post Composers ──────────────────────────────────────
 
-async def compose_daily_post() -> str | None:
-    """
-    Compose a concise, engaging Facebook post with top games only.
-    Focus on Liga MX + top international leagues. Max ~10 games.
-    """
-    games = await get_todays_games()
-    now = datetime.now(TZ_MX)
-    date_display = now.strftime("%d/%m/%Y")
+async def _social_candidates():
+    candidates=[]
+    for game in await get_todays_games():
+        try:
+            candidates.append(normalize_game(game))
+        except (KeyError,ValueError,TypeError):
+            continue
+    return select_games(candidates,datetime.now(TZ_MX))
 
+
+def _broadcast_lines(game):
+    rows=game.get('broadcast_rows',[])
+    return [row['label']+': '+(' / '.join(row['channels'][:2]) or 'Canal por confirmar') for row in rows]
+
+
+async def compose_daily_post() -> str | None:
+    games=await _social_candidates()
     if not games:
         return None
-
-    upcoming = [g for g in games if g["status"]["state"] == "pre"]
-    if not upcoming:
-        return None
-
-    # Priority leagues for Mexican audience
-    top_slugs = [
-        "liga-mx", "champions", "premier-league", "la-liga",
-        "nba", "nfl", "mlb", "serie-a", "bundesliga",
-        "europa-league", "concacaf-cl", "mls", "ligue-1",
-    ]
-
-    # Pick top games: all Liga MX + max 2 per other league, total max 12
-    top_games = []
-    league_counts: dict[str, int] = {}
-    # Sort by priority
-    slug_order = {s: i for i, s in enumerate(top_slugs)}
-    sorted_upcoming = sorted(upcoming, key=lambda g: slug_order.get(g.get("league_slug", ""), 99))
-
-    for g in sorted_upcoming:
-        slug = g.get("league_slug", "")
-        if slug not in slug_order:
+    lines=[f"📺 ¿Dónde ver los partidos de hoy? {datetime.now(TZ_MX):%d/%m/%Y}",
+           'Horarios en CDMX (UTC−6). Los canales se indican por país.','']
+    counts={}
+    for game in games:
+        slug=game['league_slug']
+        if counts.get(slug,0)>=2:
             continue
-        count = league_counts.get(slug, 0)
-        max_per_league = 6 if slug == "liga-mx" else 2
-        if count < max_per_league and len(top_games) < 12:
-            top_games.append(g)
-            league_counts[slug] = count + 1
-
-    if not top_games:
-        return None
-
-    # Openers rotativos
-    openers = [
-        f"Agenda deportiva del dia ({date_display})",
-        f"Lo que se juega hoy {date_display}",
-        f"Partidos de hoy {date_display}",
-        f"No te pierdas hoy ({date_display})",
-    ]
-
-    lines = [random.choice(openers)]
-    lines.append("Horarios en hora centro de Mexico")
-    lines.append("")
-
-    # Group selected games by league
-    leagues: dict[str, list] = {}
-    for g in top_games:
-        league = g.get("league_name", "Otros")
-        leagues.setdefault(league, []).append(g)
-
-    for league_name, league_games in leagues.items():
-        lines.append(f"{league_name}:")
-        for g in league_games:
-            first, second = get_team_order(g)
-            time_str = format_time_mx(g["date"])
-            channels = format_channels(g["broadcasts"])
-            lines.append(f"  {first} vs {second} - {time_str}")
-            lines.append(f"  TV: {channels}")
-        lines.append("")
-
-    # Pick del dia
-    priority = ["liga-mx", "premier-league", "champions", "nba", "nfl", "la-liga"]
-    pick = None
-    for pl in priority:
-        pick = next((g for g in top_games if g.get("league_slug") == pl), None)
-        if pick:
+        counts[slug]=counts.get(slug,0)+1
+        lines.extend([f"{game['league']} · {game['away']['name']} vs {game['home']['name']}",
+                      f"🕒 {game['time']} h CDMX",*_broadcast_lines(game),''])
+        if sum(counts.values())>=5:
             break
-    if not pick:
-        pick = top_games[0]
-
-    first, second = get_team_order(pick)
-    pick_team = first if random.random() < 0.6 else second
-    reasons = [
-        "viene en racha positiva",
-        "juega de local",
-        "mejor forma reciente",
-        "favorito en momios",
-    ]
-    lines.append(f"Pick del dia: {pick_team} en {first} vs {second} ({random.choice(reasons)})")
-    lines.append("")
-
-    # Total games count
-    total = len(upcoming)
-    if total > len(top_games):
-        lines.append(f"+ {total - len(top_games)} juegos mas en {APP_URL}")
-    else:
-        lines.append(f"Todos los horarios en {APP_URL}")
-
-    # Engagement question
-    questions = [
-        "Que partido van a ver hoy?",
-        "A quien le van hoy?",
-        "Cual es el partidazo de hoy para ustedes?",
-    ]
-    lines.append(random.choice(questions))
-
-    return "\n".join(lines)
+    lines.extend(['Guarda la agenda para consultarla después.',
+                  'Horarios y actualizaciones: '+APP_URL+'?utm_source=facebook&utm_medium=organic_social&utm_campaign=agenda_diaria'])
+    return '\n'.join(lines)
 
 
 async def compose_pick_post(game: dict) -> str:
-    """Compose a Pick del Dia Facebook post for a specific game."""
-    first, second = get_team_order(game)
-    league = game.get("league_name", "")
-    time_str = format_time_mx(game["date"])
-    channels = format_channels(game["broadcasts"])
-
-    pick_team = first if random.random() < 0.6 else second
-    reasons = [
-        "viene en racha positiva",
-        "juega de local",
-        "mejor forma reciente",
-        "favorito en momios",
-        "historico a favor",
-        "defensa solida ultimos juegos",
-    ]
-    reason = random.choice(reasons)
-
-    lines = [
-        f"PICK DEL DIA",
-        "",
-        f"{first} vs {second}",
-        f"{league} - {time_str} (hora Mexico)",
-        f"Donde verlo: {channels}",
-        "",
-        f"Pick: {pick_team}",
-        f"({reason})",
-        "",
-        f"Horarios y canales: {APP_URL}",
-        f"Picks gratis por WhatsApp: {WA_PICKS_LINK}",
-        "",
-        "Solo entretenimiento. +18",
-    ]
-    return "\n".join(lines)
+    # This is a where-to-watch feature, not an invented sports prediction.
+    if 'starts_at' not in game:
+        game=normalize_game(game)
+    return '\n'.join([f"📺 ¿Dónde ver {game['away']['name']} vs {game['home']['name']}?",'',
+        f"{game['league']} · {game['time']} h CDMX",*_broadcast_lines(game),'',
+        'Consulta el partido y la agenda: '+game['agenda_url']+'?utm_source=facebook&utm_medium=organic_social&utm_campaign=partido_destacado'])
 
 
 # ── Scheduler Functions ─────────────────────────────────
@@ -252,7 +154,7 @@ async def post_daily_facebook():
         logger.info("No games today — skipping Facebook post")
         return None
 
-    result = await fb_post(message, link=APP_URL)
+    result = await fb_post(message, link=APP_URL+'?utm_source=facebook&utm_medium=organic_social&utm_campaign=agenda_diaria')
     if result["success"]:
         logger.info(f"Daily Facebook post published: {result['post_id']}")
     return result
@@ -263,27 +165,30 @@ async def post_pick_facebook():
     if not fb_configured():
         return None
 
-    games = await get_todays_games()
-    priority = ["liga-mx", "premier-league", "champions", "nfl", "nba", "la-liga"]
-    upcoming = [g for g in games if g["status"]["state"] == "pre" and g["broadcasts"]]
-
-    pick = None
-    for pl in priority:
-        pick = next((g for g in upcoming if g.get("league_slug") == pl), None)
-        if pick:
-            break
-    if not pick and upcoming:
-        pick = upcoming[0]
-
-    if not pick:
-        logger.info("No pick available for Facebook")
+    games = await _social_candidates()
+    if not games:
+        logger.info('No upcoming games for Facebook feature')
         return None
+    pick = games[0]
 
     message = await compose_pick_post(pick)
     result = await fb_post(message)
     if result["success"]:
         logger.info(f"Pick del dia Facebook post: {result['post_id']}")
     return result
+
+
+async def post_daily_facebook_reel():
+    """Run the renderer outside the web process, with existing Page credentials."""
+    process=await asyncio.create_subprocess_exec(sys.executable,str(Path(__file__).with_name('post_facebook_reel.py')),
+        stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.STDOUT)
+    try:
+        output,_=await asyncio.wait_for(process.communicate(),timeout=600)
+    except asyncio.TimeoutError:
+        process.kill();await process.wait()
+        logger.error('Facebook Reel timed out; inspect durable checkpoint before retrying')
+        return
+    logger.info('Facebook Reel job exit=%s: %s',process.returncode,output.decode(errors='replace')[-3000:])
 
 
 # ── Scheduler Setup ─────────────────────────────────────
@@ -317,4 +222,11 @@ def setup_facebook_scheduler(scheduler):
         replace_existing=True,
     )
 
-    logger.info("Facebook bot scheduler configured (daily post + pick del dia)")
+    scheduler.add_job(
+        post_daily_facebook_reel,
+        CronTrigger(hour=18, minute=15, timezone='UTC'),
+        id='facebook_daily_reel',
+        name='Daily Facebook Reel at 12:15 Monterrey',
+        replace_existing=True, max_instances=1, misfire_grace_time=600,
+    )
+    logger.info('Facebook schedule configured: agenda, match feature, and 12:15 MX Reel')
