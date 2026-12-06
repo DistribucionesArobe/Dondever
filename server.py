@@ -5877,10 +5877,8 @@ async def api_instagram_image(date: Optional[str] = None):
     The image is saved to /static/instagram/ so it's publicly accessible
     (required by Meta Content Publishing API).
     """
-    from generate_instagram import (
-        get_todays_games as ig_get_games,
-        pick_best_games, generate_images,
-    )
+    from generate_instagram import generate_images
+    from social_games import normalize_game, select_games
 
     now = datetime.now(TZ_MX)
     if date:
@@ -5890,12 +5888,46 @@ async def api_instagram_image(date: Optional[str] = None):
 
     date_nice = f"{date_str[:4]}-{date_str[4:6]}-{date_str[6:]}"
 
-    # Fetch real games
-    games = await ig_get_games(date_str)
+    # Use the same DondeVer event feed and audience ranking as Instagram Reels
+    # and the X publisher. This keeps the coordinated posts about the same
+    # confirmed, upcoming games instead of building a second ESPN-only list.
+    raw_games = await get_todays_games(date_str=date_str, persist=False)
+    now_for_selection = now
+    if date_nice != now.strftime("%Y-%m-%d"):
+        target_day = datetime.strptime(date_str, "%Y%m%d").date()
+        now_for_selection = datetime.combine(target_day, datetime.min.time(), tzinfo=TZ_MX)
+    games = []
+    weekday_names = ("LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB", "DOM")
+    for raw_game in raw_games:
+        try:
+            game = normalize_game(raw_game)
+            starts = datetime.fromisoformat(game["starts_at"].replace("Z", "+00:00"))
+            game["date_label"] = f"{weekday_names[starts.astimezone(TZ_MX).weekday()]} {starts.astimezone(TZ_MX).day:02d}"
+            game["league"] = raw_game.get("league_name") or game.get("league") or "Partido"
+            if game.get("display_zone") == "VENEZUELA":
+                cdmx_time = game["time"]
+                game["time"] = game.get("display_time") or cdmx_time
+                game["timezone"] = f"HORA VENEZUELA · UTC−4 · {cdmx_time} CDMX"
+            else:
+                game["timezone"] = game.get("time_label") or "Hora CDMX (UTC−6)"
+            game["channel"] = ""  # Never fall back to an unlabelled channel.
+            game["open_channels"] = list(dict.fromkeys(
+                str(b.get("channel") or "").strip()
+                for b in raw_game.get("broadcasts", [])
+                if isinstance(b, dict)
+                and b.get("source") not in {"rights_estimate", "league_default"}
+                and (b.get("info") or {}).get("country") == "MX"
+                and (b.get("info") or {}).get("type") == "free"
+                and str(b.get("channel") or "").strip()
+            ))
+            games.append(game)
+        except (KeyError, TypeError, ValueError):
+            continue
+    games = select_games(games, now_for_selection)
     if not games:
         return JSONResponse({"error": "No games found", "date": date_nice}, status_code=404)
 
-    selected = pick_best_games(games, 7)
+    selected = games[:7]
 
     # Generate same-league carousel slides (max 3 games per image).
     filename = f"juegos_{date_nice}.png"
@@ -5921,11 +5953,11 @@ async def api_instagram_image(date: Optional[str] = None):
         game = selected[0]
         away = game.get("away", {}).get("name", "")
         home = game.get("home", {}).get("name", "")
-        question = f"¿A quién apoyas: {away} o {home}? Cuéntanos si lo verás en México o EE. UU."
+        question = f"¿A quién apoyas: {away} o {home}? Cuéntanos desde qué país lo sigues."
         caption = f"{question}\nGuarda esta publicación para consultar horarios y canales en DondeVer.app 📺\n\n{hashtag_line}"
     else:
         leagues = list(dict.fromkeys(g["league"] for g in selected))
-        question = "¿Cuál de estos partidos vas a ver? Comenta tu equipo y si lo sigues desde México o EE. UU."
+        question = "¿Cuál de estos partidos vas a ver? Comenta tu equipo y desde qué país nos sigues."
         caption = f"{question}\nGuarda la agenda para consultar horarios y canales en DondeVer.app 📺\n\n{hashtag_line}"
 
     return JSONResponse({

@@ -12,10 +12,12 @@ Validation: `python test_reels.py`; `python post_reel.py --dry-run` checks priva
 
 Facebook Reel publication is not enabled by this Instagram cron.
 
-## Memory fix and independent carousel
+## Memory fix and coordinated Instagram/X schedule
 720x1280 output; only the current overlay is retained. x264 uses one thread, ultrafast, zerolatency and no lookahead. Audio is resampled to 48 kHz before and after normalization.
 Render test: `python post_reel.py --render-test` generates a synthetic preview locally and never publishes.
 Existing cron: `python post_daily_instagram.py`, schedule `0 13,18 * * *`: carousel at 13:00 UTC and Reel at 18:00 UTC (07:00 and 12:00 Monterrey). No second paid service.
+
+X remains on its existing 09:00, 13:00 and 19:00 Monterrey schedule. The Instagram carousel and Reel now use the DondeVer event feed and the same search-demand scoring as X, so the morning agenda and midday featured match follow the same audience priorities. Country-labelled channels are shown only when the event feed confirms them; otherwise the card links people to DondeVer without guessing a station. No new cron was added.
 
 ## Approved Canva direction
 
@@ -29,7 +31,7 @@ The opening match card is fully visible from frame zero. Publishing explicitly c
 
 GA4 observed period 2026-11-07 through 2026-12-04: Magallanes landing page 1,407 sessions, LVBP 1,184, Leones del Caracas 846, ByM Sport 576, IVC 502, Cruz Azul 466. These are editorial inputs, not a live analytics integration or a growth guarantee.
 
-Both Reel generators now fetch the same-day DondeVer /api/games data, including winter baseball. They rotate LVBP and Liga MX priority, favoring the teams above. League-default rights are not presented as confirmed broadcasts for a particular game. With only the schedule available, the card and caption explicitly say that channels are pending. LVBP displays Venezuelan time as well as CDMX in the caption.
+Both Reel generators and the Instagram carousel use same-day DondeVer /api/games data, including winter baseball. They rank the event list with the same measured search-demand weights as X. League-default rights and estimates are not presented as confirmed broadcasts for a particular game. With only the schedule available, Reel captions say channels are pending; carousel cards omit unconfirmed channels and keep the DondeVer destination visible. LVBP displays Venezuelan time as well as CDMX.
 
 Facebook runs `post_facebook_reel.py` from the existing web service at 18:15 UTC (12:15 Monterrey). The isolated renderer inherits the existing FB_PAGE_ACCESS_TOKEN, verifies the Page identity, uses Meta's start/upload/finish Reel flow and confirms publishing status. A durable daily reservation at /data/reels/facebook.sqlite prevents duplicates and requires inspection after uncertain failures. No new paid service or token transfer is needed. Instagram remains in the existing Render cron at 18:00 UTC.
 

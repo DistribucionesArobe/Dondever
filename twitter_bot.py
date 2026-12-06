@@ -14,6 +14,7 @@ from datetime import datetime, timezone, timedelta
 from config import AFFILIATES, APP_URL, TZ_MX, HOME_LEFT_SPORTS, get_affiliate_url, get_short_affiliate_url
 from game_card import generate_game_card, generate_live_card
 from sports_api import get_todays_games, fetch_odds, match_odds_to_game
+from social_scoring import social_search_score
 
 logger = logging.getLogger("dondever.twitter")
 
@@ -846,13 +847,7 @@ def _mark_posted(game_id: str) -> None:
 
 def _search_demand_score(game: dict) -> int:
     """Sum configured search-demand weights matching this event's known metadata."""
-    fields = [game.get("league_slug"), game.get("league_name"), game.get("league")]
-    fields.extend((game.get(side) or {}).get("name") for side in ("home", "away"))
-    for broadcast in game.get("broadcasts") or []:
-        if isinstance(broadcast, dict):
-            fields.extend((broadcast.get("channel"), broadcast.get("name"), broadcast.get("provider")))
-    corpus = f" {_normalize_search_text(' '.join(str(field or '') for field in fields))} "
-    return sum(weight for term, weight in TWITTER_SEARCH_WEIGHTS.items() if f" {term} " in corpus)
+    return social_search_score(game, TWITTER_SEARCH_WEIGHTS)
 
 
 def _relevant_upcoming(games: list[dict], *, include_posted: bool = False) -> list[dict]:
