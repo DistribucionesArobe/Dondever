@@ -8,9 +8,29 @@ import unittest
 import httpx
 import post_facebook_reel as publisher
 from social_games import normalize_game,select_games
+from generate_instagram import _process_game
+from social_scoring import social_search_score
 from generate_instagram import TZ_MX
 
 class SocialTests(unittest.TestCase):
+    def test_shared_search_score_and_market_rows(self):
+        magallanes={'id':'lvbp-1','date':'2026-12-07T23:00:00Z','league_slug':'lvbp','league_name':'LVBP',
+                    'status':{'state':'pre'},'away':{'name':'Navegantes del Magallanes'},
+                    'home':{'name':'Tigres de Aragua'},'broadcasts':[
+                        {'channel':'Canal MX estimado','source':'rights_estimate','info':{'country':'MX'}},
+                        {'channel':'ByM Sport','source':'sportsdb_event','info':{'country':'VE'}},
+                        {'channel':'ESPN+','source':'sportsdb_event','info':{'country':'US'}},
+                    ]}
+        cruz_azul={'id':'liga-1','date':'2026-12-07T22:00:00Z','league_slug':'liga-mx','league_name':'Liga MX',
+                   'status':{'state':'pre'},'away':{'name':'Cruz Azul'},'home':{'name':'Toluca'},'broadcasts':[]}
+        mag_game=normalize_game(magallanes); mx_game=normalize_game(cruz_azul)
+        now=datetime(2026,12,7,10,tzinfo=TZ_MX)
+        self.assertGreater(social_search_score(magallanes),social_search_score(cruz_azul))
+        self.assertEqual(select_games([mx_game,mag_game],now)[0]['id'],'lvbp-1')
+        card=_process_game(mag_game)
+        self.assertEqual([row['label'] for row in card['broadcast_rows']],['VENEZUELA','ESTADOS UNIDOS'])
+        self.assertNotIn('Canal MX estimado',str(card['broadcast_rows']))
+
     def test_default_channels_are_not_claimed_as_confirmed(self):
         raw={'id':'1','date':'2026-12-05T22:00:00Z','league_slug':'lvbp','league_name':'LVBP',
              'status':{'state':'pre'},'away':{'name':'Navegantes del Magallanes'},'home':{'name':'Leones del Caracas'},

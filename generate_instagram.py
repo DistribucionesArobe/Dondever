@@ -382,6 +382,7 @@ def _process_game(game: dict) -> dict:
         "timezone": game.get("timezone") or "Hora CDMX (UTC−6)",
         "away": team("away"), "home": team("home"),
         "mx_channels": mx or [], "us_channels": us or [],
+        "broadcast_rows": game.get("broadcast_rows") or [],
         "open_channels": game.get("open_channels", []),
     }
 
