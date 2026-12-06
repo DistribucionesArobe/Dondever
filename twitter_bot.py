@@ -19,9 +19,46 @@ logger = logging.getLogger("dondever.twitter")
 
 # League scope is configurable without changing the deployment schedule.
 TWITTER_LEAGUES = {
-    slug.strip() for slug in os.getenv("TWITTER_LEAGUES", "liga-mx,champions,nfl").split(",")
+    # Search Console (last 28 days): strong LVBP and Liga MX demand, plus Spain;
+    # keep Champions and NFL from the original editorial scope.
+    slug.strip() for slug in os.getenv("TWITTER_LEAGUES", "lvbp,liga-mx,la-liga,champions,nfl").split(",")
     if slug.strip()
 }
+
+# Editable snapshot of high-intent Google Search Console page clicks (Nov 6–Dec 3,
+# 2026). Refresh these weights from GSC periodically; this is not a live GSC feed.
+_DEFAULT_TWITTER_SEARCH_WEIGHTS = (
+    "lvbp=740;magallanes=1290;leones=846;tigres de aragua=158;"
+    "ivc=474;bym sport=406;cruz azul=482;leon=34;ibiza=129;atletico madrileno=129"
+)
+
+
+def _normalize_search_text(value: object) -> str:
+    decomposed = unicodedata.normalize("NFKD", str(value or "").casefold())
+    unaccented = "".join(char for char in decomposed if not unicodedata.combining(char))
+    return re.sub(r"[^a-z0-9]+", " ", unaccented).strip()
+
+
+def _parse_twitter_search_weights(raw: str) -> dict[str, int]:
+    weights = {}
+    for item in raw.split(";"):
+        term, separator, value = item.rpartition("=")
+        term = _normalize_search_text(term)
+        if not separator or not term:
+            continue
+        try:
+            weight = max(0, int(value.strip()))
+        except ValueError:
+            logger.warning("Ignoring invalid TWITTER_SEARCH_WEIGHTS item: %s", item)
+            continue
+        if weight:
+            weights[term] = weight
+    return weights
+
+
+TWITTER_SEARCH_WEIGHTS = _parse_twitter_search_weights(
+    os.getenv("TWITTER_SEARCH_WEIGHTS", _DEFAULT_TWITTER_SEARCH_WEIGHTS)
+)
 _POSTS_FILE = Path(os.getenv("TWITTER_POSTS_FILE", os.path.join(
     os.path.dirname(os.getenv("SUBSCRIBERS_FILE", ".")), "twitter_posts.json"
 )))
@@ -197,9 +234,13 @@ def _country_channel_lines(game: dict) -> list[str]:
 def _hashtags_for_games(games: list[dict]) -> str:
     """Add competition discovery plus the DondeVer brand, keeping tags concise."""
     competition_tags = {
+        "lvbp": "#LVBP",
         "liga-mx": "#LigaMX",
+        "la-liga": "#LaLiga",
         "champions": "#ChampionsLeague",
         "nfl": "#NFL",
+        "mlb": "#MLB",
+        "wnba": "#WNBA",
     }
     tags = []
     for game in games:
@@ -385,7 +426,7 @@ def _compose_featured_tweet(game: dict, content: str = "featured") -> str:
     if event_time:
         parts.append(event_time)
     parts.extend(_country_channel_lines(game))
-    prompt = "¿Desde qué país lo vas a ver? 👇"
+    prompt = "Pásaselo a quien pone la tele este domingo 👀"
     tags = _hashtags_for_games([game])
     url = _event_page_url(game, content)
     with_prompt = "\n".join(parts + [prompt, tags, url])
@@ -483,7 +524,7 @@ def compose_daily_summary_tweet(
         return ""
     lines = [f"📅 Próximos partidos · hora CDMX"]
     included = []
-    prompt = "¿Qué partido agregamos a la próxima agenda? 👇"
+    prompt = "Mándale esta agenda al chat del partido 🏟️"
     for game in upcoming[:2]:
         first, second = get_team_order(game)
         addition = [f"{game.get('league_name', '')}: {first} vs {second} · {format_game_time_mx(game['date'])}"]
@@ -803,10 +844,21 @@ def _mark_posted(game_id: str) -> None:
         logger.warning("Could not persist X duplicate guard: %s", exc)
 
 
+def _search_demand_score(game: dict) -> int:
+    """Sum configured search-demand weights matching this event's known metadata."""
+    fields = [game.get("league_slug"), game.get("league_name"), game.get("league")]
+    fields.extend((game.get(side) or {}).get("name") for side in ("home", "away"))
+    for broadcast in game.get("broadcasts") or []:
+        if isinstance(broadcast, dict):
+            fields.extend((broadcast.get("channel"), broadcast.get("name"), broadcast.get("provider")))
+    corpus = f" {_normalize_search_text(' '.join(str(field or '') for field in fields))} "
+    return sum(weight for term, weight in TWITTER_SEARCH_WEIGHTS.items() if f" {term} " in corpus)
+
+
 def _relevant_upcoming(games: list[dict], *, include_posted: bool = False) -> list[dict]:
     """Configured competitions only; skip unknown teams, completed and past events."""
     now = datetime.now(timezone.utc)
-    league_order = {slug: i for i, slug in enumerate(("liga-mx", "champions", "nfl"))}
+    league_order = {slug: i for i, slug in enumerate(("lvbp", "liga-mx", "la-liga", "champions", "nfl"))}
     upcoming = []
     for game in games or []:
         if game.get("league_slug") not in TWITTER_LEAGUES:
@@ -826,9 +878,11 @@ def _relevant_upcoming(games: list[dict], *, include_posted: bool = False) -> li
         gid = str(game.get("id") or game.get("name") or "")
         if not gid or (not include_posted and _already_posted(gid)):
             continue
-        upcoming.append((league_order.get(game.get("league_slug"), 99), starts, game))
-    # Prefer the next kickoff first; league priority breaks ties on the same date.
-    return [item[2] for item in sorted(upcoming, key=lambda item: (item[1], item[0]))]
+        # Keep the next calendar day first; within each day favor topics people seek.
+        local_day = starts.astimezone(TZ_MX).date()
+        upcoming.append((local_day, _search_demand_score(game), starts,
+                         league_order.get(game.get("league_slug"), 99), game))
+    return [item[4] for item in sorted(upcoming, key=lambda item: (item[0], -item[1], item[2], item[3]))]
 
 
 ENGAGEMENT_REPLIES = [
@@ -973,18 +1027,6 @@ async def post_next_top_game():
     games = await get_todays_games()
     now = datetime.now(timezone.utc)
 
-    priority_leagues = [
-        "liga-mx", "champions", "nfl", "nba", "premier-league",
-        "la-liga", "mlb", "concacaf",
-    ]
-
-    def top_score(g):
-        league = (g.get("league", "") or "").lower()
-        for i, p in enumerate(priority_leagues):
-            if p in league:
-                return i
-        return 99
-
     upcoming = []
     for g in _relevant_upcoming(games):
         gid = str(g.get("id", "")) or g.get("name", "")
@@ -992,14 +1034,14 @@ async def post_next_top_game():
             gt = datetime.fromisoformat(g["date"].replace("Z", "+00:00"))
             diff_min = (gt - now).total_seconds() / 60
             if 60 < diff_min <= 240:  # entre 1h y 4h
-                upcoming.append((top_score(g), diff_min, g))
+                upcoming.append((_search_demand_score(g), diff_min, g))
         except Exception:
             continue
 
     if not upcoming:
         return None
 
-    upcoming.sort(key=lambda x: (x[0], x[1]))  # mejor liga + mas pronto
+    upcoming.sort(key=lambda x: (-x[0], x[1]))  # mayor demanda + más próximo
     _, _, best = upcoming[0]
     tweet_text = await compose_game_tweet(best)
     result = post_tweet(tweet_text)
@@ -1593,8 +1635,8 @@ async def _preview_cli(count: int = 6, days: int = 14) -> None:
             print("Opciones: " + " · ".join(preview["options"]))
 
 
-def _x_recent_tracked_tweets(days: int = 7) -> list:
-    """Fetch recent DondeVer campaign tweets for slot and event deduplication."""
+def _x_recent_tracked_tweets(days: int = 14) -> list:
+    """Fetch recent account tweets so event deduplication also catches older formats."""
     client = get_twitter_client()
     if client is None:
         raise RuntimeError("Faltan credenciales X para revisar duplicados")
@@ -1604,20 +1646,14 @@ def _x_recent_tracked_tweets(days: int = 7) -> list:
     timeline = client.get_users_tweets(
         id=me.data.id,
         max_results=100,
-        tweet_fields=["created_at", "entities"],
+        tweet_fields=["created_at", "entities", "text"],
         user_auth=True,
     )
     cutoff = datetime.now(timezone.utc) - timedelta(days=days)
-    tracked = []
-    for tweet in (timeline.data or []) if timeline else []:
-        created = getattr(tweet, "created_at", None)
-        if not created or created < cutoff:
-            continue
-        urls = (getattr(tweet, "entities", None) or {}).get("urls", [])
-        if any("utm_campaign=dondever_x" in (url.get("expanded_url") or url.get("url") or "")
-               for url in urls):
-            tracked.append(tweet)
-    return tracked
+    # Don't require a UTM campaign here: past templates and manual posts can link
+    # to the same event without the new campaign tag, which caused repeat posts.
+    return [tweet for tweet in (timeline.data or []) if
+            (created := getattr(tweet, "created_at", None)) and created >= cutoff]
 
 
 def _publishing_slot(now: datetime | None = None) -> str:
@@ -1632,7 +1668,8 @@ def _publishing_slot(now: datetime | None = None) -> str:
 
 def _tracked_tweet_urls(tweet) -> list[str]:
     urls = (getattr(tweet, "entities", None) or {}).get("urls", [])
-    return [str(url.get("expanded_url") or url.get("url") or "") for url in urls]
+    return [str(url.get("unwound_url") or url.get("expanded_url") or url.get("url") or "")
+            for url in urls]
 
 
 def _x_published_in_slot(tweets: list, slot: str) -> bool:
@@ -1656,7 +1693,10 @@ def _x_published_event_paths(tweets: list) -> set[str]:
     paths = set()
     for tweet in tweets:
         for url in _tracked_tweet_urls(tweet):
-            path = urlparse(url).path.rstrip("/")
+            parsed = urlparse(url if "://" in url else f"https://{url}")
+            if parsed.netloc.lower() not in {"dondever.app", "www.dondever.app"}:
+                continue
+            path = parsed.path.rstrip("/")
             if path.startswith(("/partido/", "/evento/")):
                 paths.add(path)
     return paths
