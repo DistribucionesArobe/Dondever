@@ -3009,6 +3009,9 @@ _GUIAS_POR_CANAL: dict[str, list[tuple[str, str]]] = {
     "tudn": [
         ("Cómo ver TUDN desde Estados Unidos", "/guia/como-ver-tudn-en-usa"),
     ],
+    "azteca-7": [
+        ("Cómo ver Azteca 7 desde Estados Unidos", "/guia/como-ver-azteca-7-en-usa"),
+    ],
     "fox-sports-mx": [
         ("Cómo ver Fox Sports en México", "/guia/como-ver-fox-sports-en-mexico"),
     ],
@@ -8362,6 +8365,7 @@ async def sitemap_core():
         ("guia/mejores-streaming-deportes-mexico", "weekly", "0.8"),
         # donde-ver-champions-league redirects 301 → donde-ver-champions-en-mexico
         ("guia/como-ver-tudn-en-usa", "weekly", "0.8"),
+        ("guia/como-ver-azteca-7-en-usa", "weekly", "0.8"),
         ("pronosticos-hoy", "daily", "0.9"),
         # *-hoy hubs de ligas ahora son 301 → /liga/{slug} (ya listadas abajo); no van en sitemap
         ("gratis-hoy", "daily", "0.9"),
@@ -9012,6 +9016,7 @@ COUNTRY_SPORT_PRIORITY = {
         "leagues": ["liga-mx", "nfl", "mlb", "nba", "mls", "champions"],
         "links": [
             {"label": "⚽ Cómo ver TUDN en USA", "url": "/guia/como-ver-tudn-en-usa"},
+            {"label": "📺 Cómo ver Azteca 7 en USA", "url": "/guia/como-ver-azteca-7-en-usa"},
             {"label": "⚽ Dónde ver Liga MX", "url": "/guia/donde-ver-liga-mx"},
             {"label": "🏈 NFL hoy", "url": "/liga/nfl"},
             {"label": "⚾ MLB hoy", "url": "/liga/mlb"},
