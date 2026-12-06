@@ -172,7 +172,34 @@ def _normalize_channel(raw: str) -> str:
 # Su clave es espn:{sport}:{league}:{date} y hay rutas que piden 5 días
 # pasados y varios futuros, así que 64 PUEDE quedarse corto. Pero eso se
 # arregla midiendo el peso de una entrada en producción, no adivinando aquí.
-_cache = TTLCache(maxsize=64, ttl=300)
+#
+# MEDIDO el 06/12/2026, que es lo que faltaba arriba. Render avisó por correo
+# de ancho de banda excedido: 31,99 GB de los 25 GB incluidos, y a día 6 del
+# mes. El desglose señala al culpable sin ambigüedad:
+#
+#     Service-Initiated   26,75 GB   ← nosotros llamando hacia fuera
+#     HTTP Responses       5,24 GB   ← lo que bajan los visitantes
+#
+# El 84% del tráfico no son lectores: es este proceso pidiendo marcadores.
+# Son 4,5 GB al día.
+#
+# Y el peso de una entrada, que era el dato que faltaba: el scoreboard de
+# LaLiga de hoy pesa 54 KB de JSON (medido pidiéndolo). Con ~50 ligas, una
+# pasada completa son unos 3 MB. 4,5 GB/día entre 3 MB da ~1.500 pasadas
+# diarias: una cada 57 segundos, con un TTL de 300. La caché no está
+# reteniendo NADA en la práctica.
+#
+# La causa es la que el comentario de arriba sospechaba: 64 huecos para
+# espn:{sport}:{league}:{date}. Con ~50 ligas y hoy+mañana ya son 100 claves
+# peleando por 64; con las rutas que piden días pasados, más. Se expulsan
+# entre ellas antes de que expire el TTL, así que cada petición vuelve a
+# pedirlo todo. Es el mismo fallo que _tv_cache tenía y se corrigió subiéndola
+# a 224, y el mismo que _sportsdb_events_cache (20 → 320).
+#
+# 256 × 54 KB ≈ 14 MB, y cubre 50 ligas × 5 días con holgura. Es una fracción
+# de lo que miden las cachés de HTML (30 MB) y no acerca al proceso al OOM que
+# costó resolver en noviembre.
+_cache = TTLCache(maxsize=256, ttl=300)
 # _tv_cache SÍ se sube, y con prueba: los 429 del log son de este endpoint.
 # La clave lleva fecha y cada petición pide hoy + mañana → 70 ligas x 2 = 140
 # claves peleando por 96 huecos. Guarda la lista de eventos de UN día de UNA
