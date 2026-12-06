@@ -106,13 +106,13 @@ def _draw_team_block(
         radius = logo_size // 2 - 3
         draw.ellipse(
             [x_center - radius, y_top + 3, x_center + radius, y_top + logo_size - 3],
-            fill="#E4F3E8",
+            fill="#203549",
         )
         initials = "".join(word[0] for word in str(team_name).split()[:2]).upper() or "?"
         initials_font = _get_font(26, bold=True)
         bbox = draw.textbbox((0, 0), initials, font=initials_font)
         draw.text((x_center - (bbox[2] - bbox[0]) // 2, y_top + logo_size // 2 - 15),
-                  initials, fill="#17613A", font=initials_font)
+                  initials, fill="#B8F34A", font=initials_font)
 
     words = str(team_name).split()
     lines: list[str] = []
@@ -135,7 +135,7 @@ def _draw_team_block(
     for index, line in enumerate(lines[:2]):
         bbox = draw.textbbox((0, 0), line, font=font_name)
         draw.text((x_center - (bbox[2] - bbox[0]) // 2, name_y + index * 31),
-                  line, fill="#1D2A22", font=font_name)
+                  line, fill="#F4F7FB", font=font_name)
 
 
 def generate_game_card(
@@ -153,38 +153,40 @@ def generate_game_card(
     home_left: bool = True,
 ) -> bytes:
     """Generate a polished, Instagram-inspired horizontal X card as PNG bytes."""
-    bg = Image.new("RGB", (CARD_WIDTH, CARD_HEIGHT), "#F5F7F4")
+    bg = Image.new("RGB", (CARD_WIDTH, CARD_HEIGHT), "#09121F")
     glow = Image.new("RGBA", (CARD_WIDTH, CARD_HEIGHT), (0, 0, 0, 0))
-    ImageDraw.Draw(glow).ellipse((790, -330, 1430, 310), fill=(205, 239, 216, 170))
-    glow = glow.filter(ImageFilter.GaussianBlur(95))
+    glow_draw = ImageDraw.Draw(glow)
+    glow_draw.ellipse((760, -330, 1430, 330), fill=(34, 211, 190, 110))
+    glow_draw.ellipse((-280, 400, 420, 1050), fill=(131, 208, 47, 55))
+    glow = glow.filter(ImageFilter.GaussianBlur(105))
     img = Image.alpha_composite(bg.convert("RGBA"), glow).convert("RGB")
     draw = ImageDraw.Draw(img)
 
-    ink, muted = "#18231D", "#647169"
-    green, dark_green = "#16834B", "#173B29"
-    white, pale, border = "#FFFFFF", "#F0F6F1", "#DFE8E0"
+    ink, muted = "#F5F8FC", "#9BAABA"
+    green, dark_green = "#B8F34A", "#132C32"
+    white, pale, border = "#112235", "#1A3041", "#294253"
     font_brand = _get_font(21, bold=True)
     font_date = _get_font(18, bold=True)
     font_eyebrow = _get_font(16, bold=True)
     font_title = _get_font(39, bold=True)
     font_subtitle = _get_font(17)
     font_league = _get_font(17, bold=True)
-    font_team = _get_font(27, bold=True)
+    font_team = _get_font(23, bold=True)
     font_vs = _get_font(17, bold=True)
     font_time = _get_font(23, bold=True)
     font_channel_label = _get_font(13, bold=True)
     font_channel = _get_font(17, bold=True)
-    font_footer = _get_font(21, bold=True)
+    font_footer = _get_font(20, bold=True)
     font_footer_small = _get_font(14)
 
     shadow = Image.new("RGBA", (CARD_WIDTH, CARD_HEIGHT), (0, 0, 0, 0))
-    ImageDraw.Draw(shadow).rounded_rectangle((51, 237, 1151, 554), radius=25, fill=(24, 49, 34, 34))
+    ImageDraw.Draw(shadow).rounded_rectangle((51, 237, 1151, 554), radius=25, fill=(0, 0, 0, 105))
     shadow = shadow.filter(ImageFilter.GaussianBlur(13))
     img = Image.alpha_composite(img.convert("RGBA"), shadow).convert("RGB")
     draw = ImageDraw.Draw(img)
 
-    draw.rectangle((0, 0, CARD_WIDTH, 7), fill="#10B981")
-    draw.rounded_rectangle((54, 28, 280, 82), radius=16, fill=dark_green)
+    draw.rectangle((0, 0, CARD_WIDTH, 7), fill="#B8F34A")
+    draw.rounded_rectangle((54, 28, 280, 82), radius=16, fill="#11283A")
     try:
         logo_path = Path(__file__).parent / "static" / "logo-dondever-sm.png"
         brand_logo = Image.open(logo_path).convert("RGBA")
@@ -196,15 +198,15 @@ def generate_game_card(
 
     date_parts = str(time_str or "").split("·")
     day_label = date_parts[0].strip().upper() if len(date_parts) > 1 else "PRÓXIMO PARTIDO"
-    draw.rounded_rectangle((900, 35, 1146, 76), radius=14, fill="#E3F2E7")
+    draw.rounded_rectangle((900, 35, 1146, 76), radius=14, fill="#203728")
     bbox = draw.textbbox((0, 0), day_label, font=font_date)
-    draw.text((1023 - (bbox[2] - bbox[0]) / 2, 46), day_label, fill="#526158", font=font_date)
+    draw.text((1023 - (bbox[2] - bbox[0]) / 2, 46), day_label, fill="#D8F5AA", font=font_date)
     draw.text((58, 111), f"PARTIDO DESTACADO  ·  {league_name or 'DEPORTES'}".upper(), fill=green, font=font_eyebrow)
     draw.text((55, 137), "¿Dónde verlo?", fill=ink, font=font_title)
     draw.text((58, 190), "Horarios y transmisiones por país", fill=muted, font=font_subtitle)
 
     draw.rounded_rectangle((50, 230, 1150, 545), radius=25, fill=white, outline=border, width=2)
-    draw.rounded_rectangle((76, 248, 295, 281), radius=10, fill=pale)
+    draw.rounded_rectangle((76, 248, 295, 281), radius=10, fill="#1B352D")
     league_text = (league_name or "PARTIDO").upper()
     bbox = draw.textbbox((0, 0), league_text, font=font_league)
     if bbox[2] - bbox[0] > 195:
@@ -218,15 +220,15 @@ def generate_game_card(
     else:
         left_name, left_logo = away_name, away_logo_url
         right_name, right_logo = home_name, home_logo_url
-    _draw_team_block(img, draw, left_name, left_logo, 330, 284, font_team, logo_size=84)
-    _draw_team_block(img, draw, right_name, right_logo, 870, 284, font_team, logo_size=84)
-    draw.text((586, 328), "VS", fill="#89958C", font=font_vs)
+    _draw_team_block(img, draw, left_name, left_logo, 330, 286, font_team, logo_size=68)
+    _draw_team_block(img, draw, right_name, right_logo, 870, 286, font_team, logo_size=68)
+    draw.text((586, 317), "VS", fill="#A8B6C3", font=font_vs)
 
     time_display = date_parts[-1].strip() if len(date_parts) > 1 else str(time_str or "")
     if time_display:
-        draw.rounded_rectangle((480, 365, 720, 406), radius=13, fill="#E8F5EC")
+        draw.rounded_rectangle((480, 426, 720, 463), radius=13, fill="#B8F34A")
         bbox = draw.textbbox((0, 0), time_display, font=font_time)
-        draw.text((600 - (bbox[2] - bbox[0]) / 2, 373), time_display, fill=dark_green, font=font_time)
+        draw.text((600 - (bbox[2] - bbox[0]) / 2, 432), time_display, fill="#102126", font=font_time)
 
     channel_parts = [part.strip() for part in str(channels or "").split("·")]
     confirmed_channels = [
@@ -242,24 +244,24 @@ def generate_game_card(
         channel_boxes = []
         info = "Consulta la ficha del partido para más información"
         bbox = draw.textbbox((0, 0), info, font=font_channel)
-        draw.text((600 - (bbox[2] - bbox[0]) / 2, 464), info, fill=muted, font=font_channel)
+        draw.text((600 - (bbox[2] - bbox[0]) / 2, 499), info, fill=muted, font=font_channel)
 
     for x0, x1, label, value in channel_boxes:
-        draw.rounded_rectangle((x0, 425, x1, 526), radius=14, fill="#F3F7F3", outline="#E5ECE6", width=1)
-        draw.text((x0 + 17, 439), label, fill=green, font=font_channel_label)
+        draw.rounded_rectangle((x0, 472, x1, 535), radius=14, fill="#1A2D3E", outline="#2B4355", width=1)
+        draw.text((x0 + 17, 480), label, fill=green, font=font_channel_label)
         bbox = draw.textbbox((0, 0), value, font=font_channel)
         display_channel = value
         while bbox[2] - bbox[0] > (x1 - x0 - 34) and len(display_channel) > 4:
             display_channel = display_channel[:-2].rstrip() + "…"
             bbox = draw.textbbox((0, 0), display_channel, font=font_channel)
-        draw.text((x0 + 17, 464), display_channel, fill="#26352B", font=font_channel)
+        draw.text((x0 + 17, 504), display_channel, fill="#F4F7FB", font=font_channel)
 
-    draw.rounded_rectangle((50, 570, 1150, 649), radius=18, fill=dark_green)
-    draw.text((78, 584), "Consulta dónde ver este partido", fill=white, font=font_footer)
-    draw.text((80, 614), "Horarios y canales actualizados para ti", fill="#C5DFCC", font=font_footer_small)
+    draw.rounded_rectangle((50, 570, 1150, 649), radius=18, fill="#B8F34A")
+    draw.text((78, 584), "Pásalo al chat: ¿quién pone la tele?", fill="#102126", font=font_footer)
+    draw.text((80, 614), "La hora y el canal, listos para compartir", fill="#31452D", font=font_footer_small)
     domain = "DondeVer.app  →"
     bbox = draw.textbbox((0, 0), domain, font=font_footer)
-    draw.text((1110 - (bbox[2] - bbox[0]), 597), domain, fill="#A9EDBD", font=font_footer)
+    draw.text((1110 - (bbox[2] - bbox[0]), 597), domain, fill="#102126", font=font_footer)
 
     buf = io.BytesIO()
     img.save(buf, format="PNG", optimize=True)

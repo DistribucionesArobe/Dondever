@@ -45,7 +45,9 @@ services:
       - key: SPORTSDB_API_KEY
         sync: false
       - key: TWITTER_LEAGUES
-        value: liga-mx,champions,nfl
+        value: lvbp,liga-mx,la-liga,champions,nfl
+      - key: TWITTER_SEARCH_WEIGHTS
+        value: lvbp=740;magallanes=1290;leones=846;tigres de aragua=158;ivc=474;bym sport=406;cruz azul=482;leon=34;ibiza=129;atletico madrileno=129
       - key: TWITTER_API_KEY
         sync: false
       - key: TWITTER_API_SECRET
