@@ -1367,12 +1367,34 @@
 </a>
 
 <script>
-    // ── Kill ALL auto-placed & anchor/overlay Google ads ──
+    // ── Matar SOLO los anuncios de ancla y los flotantes fijos ──
+    //
+    // ANTES ESTA FUNCIÓN MATABA TAMBIÉN LOS IN-PAGE, y eso costaba dinero.
+    // La primera instrucción buscaba todo lo que llevara la clase que Google
+    // pone a los anuncios AUTOMÁTICOS colocados dentro del contenido y les
+    // ponía display:none. O sea que la portada los escondía todos: al cargar,
+    // a los 2, 5 y 10 segundos, y el MutationObserver de abajo los remataba
+    // en cuanto aparecían.
+    //
+    // (No escribo aquí el nombre de la clase a propósito: _prueba_ads.py
+    // comprueba que no esté en la portada y un comentario la haría fallar.)
+    //
+    // POR QUÉ IMPORTA, medido en AdSense del 5 al 11 de noviembre de 2026:
+    //
+    //     nuestros 4 bloques manuales   11.086 impresiones   RPM 13,04   144,61 MXN
+    //     anuncios automáticos           4.265 impresiones   RPM 39,44   168,20 MXN
+    //
+    // Los automáticos hacían el 54% del dinero con el 28% de las impresiones:
+    // rinden TRES VECES más. Y la portada era el único sitio donde estaban
+    // prohibidos — por eso /equipo/ sí tenía anuncios y la portada ninguno.
+    //
+    // El 07/12/2026 activamos los anuncios in-page en AdSense. Sin quitar esto
+    // no habrían aparecido nunca en la portada.
+    //
+    // LO QUE SÍ SE SIGUE MATANDO, a propósito: los anuncios de ancla y
+    // cualquier flotante fijo. Son la barra pegajosa de abajo y los que tapan
+    // el contenido. Eso no es lo que activamos y sigue sin quererse.
     function killAutoAds() {
-        // Hide auto-placed ads
-        document.querySelectorAll('.google-auto-placed').forEach(function(el) {
-            el.style.display = 'none';
-        });
         // Kill fixed/sticky anchor ads (bottom banners)
         document.querySelectorAll('div[id*="google_ads_iframe"], div[id*="aswift_"], ins.adsbygoogle[data-anchor-status]').forEach(function(el) {
             var s = window.getComputedStyle(el);
