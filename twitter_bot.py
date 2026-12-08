@@ -631,10 +631,10 @@ def _make_game_card(game: dict, pick_team: str = "", pick_reason: str = "") -> b
         sport = game.get("sport", "")
         home_left = sport in HOME_LEFT_SPORTS
         by_country = _event_channels_by_country(game)
+        market_order = ("MX", "US", "VE", "ES", "PA", "CO", "DO", "CR", "GT", "AR", "CL", "PE", "BR")
         channels = " · ".join(
-            f"{label}: {', '.join(by_country[code][:1])}"
-            for code, label in (("MX", "MX"), ("US", "EE.UU."))
-            if by_country.get(code)
+            f"{code}: {', '.join(by_country[code][:1])}"
+            for code in market_order if by_country.get(code)
         )
         time_str = format_game_time_mx(game["date"])
 

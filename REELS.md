@@ -19,9 +19,9 @@ Existing cron: `python post_daily_instagram.py`, schedule `0 13,18 * * *`: carou
 
 X remains on its existing 09:00, 13:00 and 19:00 Monterrey schedule. The Instagram carousel and Reel now use the DondeVer event feed and the same search-demand scoring as X, so the morning agenda and midday featured match follow the same audience priorities. Country-labelled channels are shown only when the event feed confirms them; otherwise the card links people to DondeVer without guessing a station. No new cron was added.
 
-## Approved Canva direction
+## Shared visual identity across social networks
 
-The opener uses the exact approved Canva PNG (design DAHXo0VXJ2s). Live data scenes use navy, off-white, lime angular accents and matching condensed type. Canva is the editable visual master; cron renders automatically from the exported local asset and does not need a live Canva login. To change the opener, export the approved Canva page as 1080x1920 PNG and replace static/reels/canva-approved-cover.png.
+Instagram feed, X match cards, Facebook feed cards, and both Reels now use the Canva direction approved in the editorial match template (DAHXoyfWpJE) and NFL variant (DAHc6L-9_0I): navy, off-white, lime accents, and diagonal cuts. Each network adapts the same match and viewing facts to its own canvas and caption length. X and Facebook feed cards share `game_card.py`; Instagram uses its 4:5 carousel renderer; Reels keep the vertical stadium composition and approved Canva cover. The scheduled jobs render locally and do not need a live Canva login.
 
 ## Cover visibility fix
 
@@ -35,6 +35,6 @@ Both Reel generators and the Instagram carousel use same-day DondeVer /api/games
 
 Facebook runs `post_facebook_reel.py` from the existing web service at 18:15 UTC (12:15 Monterrey). The isolated renderer inherits the existing FB_PAGE_ACCESS_TOKEN, verifies the Page identity, uses Meta's start/upload/finish Reel flow and confirms publishing status. A durable daily reservation at /data/reels/facebook.sqlite prevents duplicates and requires inspection after uncertain failures. No new paid service or token transfer is needed. Instagram remains in the existing Render cron at 18:00 UTC.
 
-Facebook's existing 09:30 agenda and 11:00 match feature now use the same editorial priorities and country-labelled broadcasts. Random winners and fabricated reasons have been removed. All Facebook links use UTM parameters.
+Facebook's existing 09:30 agenda and 11:00 match feature use the same editorial priorities and country-labelled broadcasts. They now include the same X match-card artwork for the selected game. Random winners and fabricated reasons have been removed. All Facebook links use UTM parameters.
 
 Validation: `python test_reels.py`, `python test_social_publish.py`; read-only live Page/token check `python post_facebook_reel.py --dry-run`; full preview `python post_facebook_reel.py --render-only /tmp/preview.mp4`. A normal run publishes once; do not reset reservations without checking the remote outcome.

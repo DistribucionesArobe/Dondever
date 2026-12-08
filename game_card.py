@@ -21,8 +21,8 @@ CACHE_DIR = Path("/tmp/dondever_logos")
 CACHE_DIR.mkdir(exist_ok=True)
 
 # Colors
-BG_COLOR = "#0F172A"       # dark navy
-ACCENT_COLOR = "#10B981"   # emerald green (DondeVer brand)
+BG_COLOR = "#031421"       # navy from the approved Canva direction
+ACCENT_COLOR = "#def22c"   # lime accent from the approved Canva direction
 TEXT_WHITE = "#FFFFFF"
 TEXT_GRAY = "#94A3B8"
 TEXT_LIGHT = "#E2E8F0"
@@ -112,7 +112,7 @@ def _draw_team_block(
         initials_font = _get_font(26, bold=True)
         bbox = draw.textbbox((0, 0), initials, font=initials_font)
         draw.text((x_center - (bbox[2] - bbox[0]) // 2, y_top + logo_size // 2 - 15),
-                  initials, fill="#B8F34A", font=initials_font)
+                  initials, fill=ACCENT_COLOR, font=initials_font)
 
     words = str(team_name).split()
     lines: list[str] = []
@@ -152,18 +152,18 @@ def generate_game_card(
     sport: str = "soccer",
     home_left: bool = True,
 ) -> bytes:
-    """Generate a polished, Instagram-inspired horizontal X card as PNG bytes."""
-    bg = Image.new("RGB", (CARD_WIDTH, CARD_HEIGHT), "#09121F")
+    """Generate the shared horizontal match card used by X and Facebook."""
+    bg = Image.new("RGB", (CARD_WIDTH, CARD_HEIGHT), BG_COLOR)
     glow = Image.new("RGBA", (CARD_WIDTH, CARD_HEIGHT), (0, 0, 0, 0))
     glow_draw = ImageDraw.Draw(glow)
-    glow_draw.ellipse((760, -330, 1430, 330), fill=(34, 211, 190, 110))
-    glow_draw.ellipse((-280, 400, 420, 1050), fill=(131, 208, 47, 55))
+    glow_draw.ellipse((760, -330, 1430, 330), fill=(222, 242, 44, 70))
+    glow_draw.ellipse((-280, 400, 420, 1050), fill=(58, 103, 43, 55))
     glow = glow.filter(ImageFilter.GaussianBlur(105))
     img = Image.alpha_composite(bg.convert("RGBA"), glow).convert("RGB")
     draw = ImageDraw.Draw(img)
 
     ink, muted = "#F5F8FC", "#9BAABA"
-    green, dark_green = "#B8F34A", "#132C32"
+    green, dark_green = ACCENT_COLOR, "#132C32"
     white, pale, border = "#112235", "#1A3041", "#294253"
     font_brand = _get_font(21, bold=True)
     font_date = _get_font(18, bold=True)
@@ -185,7 +185,7 @@ def generate_game_card(
     img = Image.alpha_composite(img.convert("RGBA"), shadow).convert("RGB")
     draw = ImageDraw.Draw(img)
 
-    draw.rectangle((0, 0, CARD_WIDTH, 7), fill="#B8F34A")
+    draw.rectangle((0, 0, CARD_WIDTH, 7), fill=ACCENT_COLOR)
     draw.rounded_rectangle((54, 28, 280, 82), radius=16, fill="#11283A")
     try:
         logo_path = Path(__file__).parent / "static" / "logo-dondever-sm.png"
@@ -226,16 +226,26 @@ def generate_game_card(
 
     time_display = date_parts[-1].strip() if len(date_parts) > 1 else str(time_str or "")
     if time_display:
-        draw.rounded_rectangle((480, 426, 720, 463), radius=13, fill="#B8F34A")
+        draw.rounded_rectangle((480, 426, 720, 463), radius=13, fill=ACCENT_COLOR)
         bbox = draw.textbbox((0, 0), time_display, font=font_time)
         draw.text((600 - (bbox[2] - bbox[0]) / 2, 432), time_display, fill="#102126", font=font_time)
 
     channel_parts = [part.strip() for part in str(channels or "").split("·")]
-    confirmed_channels = [
-        ("MÉXICO", next((part.split(":", 1)[1].strip() for part in channel_parts if part.startswith("MX:")), "")),
-        ("ESTADOS UNIDOS", next((part.split(":", 1)[1].strip() for part in channel_parts if part.startswith("EE.UU.:")), "")),
-    ]
-    confirmed_channels = [(label, value) for label, value in confirmed_channels if value]
+    market_labels = {"MX": "MÉXICO", "EE.UU.": "ESTADOS UNIDOS", "US": "ESTADOS UNIDOS",
+                     "VE": "VENEZUELA", "ES": "ESPAÑA", "CO": "COLOMBIA", "AR": "ARGENTINA",
+                     "CL": "CHILE", "PA": "PANAMÁ", "PE": "PERÚ", "BR": "BRASIL",
+                     "GT": "GUATEMALA", "SV": "EL SALVADOR", "HN": "HONDURAS", "NI": "NICARAGUA",
+                     "CR": "COSTA RICA", "CU": "CUBA", "DO": "REP. DOMINICANA", "PR": "PUERTO RICO",
+                     "EC": "ECUADOR", "BO": "BOLIVIA", "PY": "PARAGUAY", "UY": "URUGUAY",
+                     "HT": "HAITÍ", "*": "INTERNACIONAL"}
+    confirmed_channels = []
+    for part in channel_parts:
+        code, separator, value = part.partition(":")
+        code, value = code.strip(), value.strip()
+        if separator and value and code in market_labels:
+            confirmed_channels.append((market_labels[code], value))
+        if len(confirmed_channels) == 2:
+            break
     if len(confirmed_channels) == 2:
         channel_boxes = [(76, 583, *confirmed_channels[0]), (617, 1124, *confirmed_channels[1])]
     elif len(confirmed_channels) == 1:
@@ -256,7 +266,7 @@ def generate_game_card(
             bbox = draw.textbbox((0, 0), display_channel, font=font_channel)
         draw.text((x0 + 17, 504), display_channel, fill="#F4F7FB", font=font_channel)
 
-    draw.rounded_rectangle((50, 570, 1150, 649), radius=18, fill="#B8F34A")
+    draw.rounded_rectangle((50, 570, 1150, 649), radius=18, fill=ACCENT_COLOR)
     draw.text((78, 584), "Pásalo al chat: ¿quién pone la tele?", fill="#102126", font=font_footer)
     draw.text((80, 614), "La hora y el canal, listos para compartir", fill="#31452D", font=font_footer_small)
     domain = "DondeVer.app  →"
