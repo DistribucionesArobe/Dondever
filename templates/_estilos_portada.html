@@ -1496,15 +1496,32 @@
         .header + .google-auto-placed {
             display: none !important;
         }
-        /* ── Kill Google anchor/overlay ads ── */
-        ins.adsbygoogle[data-anchor-status],
-        ins.adsbygoogle[data-ad-format="auto"][data-anchor-status],
-        .google-revocation-link-placeholder,
-        div[id*="google_ads_iframe"][style*="fixed"],
-        div[id*="aswift_"][style*="fixed"],
-        div[id^="google_ads_iframe"]:not([id*="manual"]) {
-            display: none !important;
-        }
+        /* ── Aquí se mataban las anclas y los flotantes. Retirado 07/12/2026 ──
+           La regla era:
+
+               ins.adsbygoogle[data-anchor-status],
+               .google-revocation-link-placeholder,
+               div[id*="google_ads_iframe"][style*="fixed"],
+               div[id*="aswift_"][style*="fixed"],
+               div[id^="google_ads_iframe"]:not([id*="manual"])
+                   { display: none !important; }
+
+           Dos problemas, los dos medidos el 07/12/2026:
+
+           1. En AdSense los anuncios ANCLA están ENCENDIDOS (Anuncios → Por
+              sitio → dondever.app → Formatos de superposición, 2/3: ancla sí,
+              barra lateral sí, viñeta no). Google los servía y la portada los
+              escondía. Un anuncio servido y tapado no se ve, no se pulsa, y
+              encima la política de AdSense pide que no queden obstruidos.
+
+           2. El último selector NO filtraba por "fixed". Mataba cualquier
+              iframe cuyo id empezara por google_ads_iframe, flotante o no.
+              Era un segundo matador, más ancho que el del JS, y por eso la
+              portada seguía sin anuncios aunque el JS ya no los tocara.
+
+           Decisión del usuario: ir por el dinero y mirar después cómo queda.
+           Si la barra de abajo estorba, se apaga en AdSense (que es donde
+           toca), no escondiéndola por CSS. */
     
         /* ── Pestañas Hoy / Resultados ────────────────────────
            Añadidas el 05/11/2026, al montar /resultados. Viven aquí y no
