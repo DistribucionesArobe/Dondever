@@ -32,7 +32,7 @@ def fb_configured() -> bool:
     return bool(FB_PAGE_TOKEN and FB_PAGE_ID)
 
 
-async def fb_post(message: str, link: str = "") -> dict:
+async def fb_post(message: str, link: str = "", image_bytes: bytes | None = None) -> dict:
     """
     Post to Facebook page via Graph API.
     Returns {"success": True, "post_id": "..."} or {"success": False, "error": "..."}
@@ -41,22 +41,27 @@ async def fb_post(message: str, link: str = "") -> dict:
         logger.error("Facebook not configured — missing FB_PAGE_ACCESS_TOKEN or FB_PAGE_ID")
         return {"success": False, "error": "Facebook not configured"}
 
-    url = f"{FB_API_BASE}/{FB_PAGE_ID}/feed"
-    data = {
-        "message": message,
-        "access_token": FB_PAGE_TOKEN,
-    }
-    if link:
-        data["link"] = link
+    photo_post = image_bytes is not None
+    url = f"{FB_API_BASE}/{FB_PAGE_ID}/photos" if photo_post else f"{FB_API_BASE}/{FB_PAGE_ID}/feed"
+    data = {"access_token": FB_PAGE_TOKEN}
+    if photo_post:
+        data.update({"caption": message + (("\n" + link) if link and link not in message else ""), "published": "true"})
+    else:
+        data["message"] = message
+        if link:
+            data["link"] = link
 
     try:
         async with httpx.AsyncClient(timeout=30) as client:
-            resp = await client.post(url, data=data)
+            if photo_post:
+                resp = await client.post(url, data=data, files={"source": ("dondever-partido.png", image_bytes, "image/png")})
+            else:
+                resp = await client.post(url, data=data)
             result = resp.json()
 
         if "id" in result:
             logger.info(f"Facebook post published: {result['id']}")
-            return {"success": True, "post_id": result["id"]}
+            return {"success": True, "post_id": result.get("post_id") or result["id"]}
         else:
             error = result.get("error", {}).get("message", str(result))
             logger.error(f"Facebook post failed: {error}")
@@ -64,6 +69,36 @@ async def fb_post(message: str, link: str = "") -> dict:
     except Exception as e:
         logger.error(f"Facebook post exception: {e}")
         return {"success": False, "error": str(e)}
+
+
+def _match_card(game: dict) -> bytes | None:
+    """Reuse X's branded match artwork for Facebook feed posts."""
+    try:
+        from game_card import generate_game_card
+        from datetime import datetime, timedelta, timezone
+        starts = datetime.fromisoformat(game["starts_at"].replace("Z", "+00:00"))
+        venezuela_time = game.get("display_zone") == "VENEZUELA"
+        local = starts.astimezone(timezone(timedelta(hours=-4)) if venezuela_time else TZ_MX)
+        weekdays = ("LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB", "DOM")
+        months = ("ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC")
+        date_label = f"{weekdays[local.weekday()]} {local.day} {months[local.month - 1]}"
+        time_label = "HORA VENEZUELA UTC−4" if venezuela_time else "HORA CDMX UTC−6"
+        channels = " · ".join(
+            f"{('MX' if row['label'] == 'MÉXICO' else 'EE.UU.' if row['label'] == 'ESTADOS UNIDOS' else row['label'])}: {', '.join(row['channels'][:1])}"
+            for row in game.get("broadcast_rows", []) if row.get("channels")
+        )
+        if not channels:
+            channels = ""
+        return generate_game_card(
+            home_name=game["home"]["name"], away_name=game["away"]["name"],
+            home_logo_url=game["home"].get("logo", ""), away_logo_url=game["away"].get("logo", ""),
+            league_name=game.get("league", "Deportes"),
+            time_str=f"{date_label} · {local:%H:%M} h {time_label}",
+            channels=channels, sport=game.get("sport", "soccer"), home_left=False,
+        )
+    except Exception as error:
+        logger.warning("Facebook match artwork unavailable: %s", error)
+        return None
 
 
 # ── Formatters ──────────────────────────────────────────
@@ -154,7 +189,9 @@ async def post_daily_facebook():
         logger.info("No games today — skipping Facebook post")
         return None
 
-    result = await fb_post(message, link=APP_URL+'?utm_source=facebook&utm_medium=organic_social&utm_campaign=agenda_diaria')
+    games = await _social_candidates()
+    image = _match_card(games[0]) if games else None
+    result = await fb_post(message, link=APP_URL+'?utm_source=facebook&utm_medium=organic_social&utm_campaign=agenda_diaria', image_bytes=image)
     if result["success"]:
         logger.info(f"Daily Facebook post published: {result['post_id']}")
     return result
@@ -172,7 +209,7 @@ async def post_pick_facebook():
     pick = games[0]
 
     message = await compose_pick_post(pick)
-    result = await fb_post(message)
+    result = await fb_post(message, image_bytes=_match_card(pick))
     if result["success"]:
         logger.info(f"Pick del dia Facebook post: {result['post_id']}")
     return result
