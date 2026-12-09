@@ -396,6 +396,16 @@
 
         <h2>Preguntas frecuentes</h2>
         <div class="ch-faq">
+            {#- Preguntas curadas para ESTE canal, antes que las genéricas.
+                Salen de _FAQ_POR_CANAL en server.py, donde está escrito de
+                dónde viene cada dato y cuándo se comprobó. Van primero
+                porque son las que la gente busca de verdad: las genéricas
+                contestan lo que cualquiera supondría, y éstas lo que nadie
+                contesta. Por eso la respuesta es segura con |safe: el texto
+                lo escribimos nosotros, no viene de ninguna API. -#}
+            {% for pregunta, respuesta in faq_canal %}
+            <p><b>{{ pregunta }}</b> {{ respuesta|safe }}</p>
+            {% endfor %}
             <p><b>&iquest;Qu&eacute; est&aacute;n pasando ahora en {{ channel_name }}?</b> {% if live_count %}En este momento hay {{ live_count }} partido{{ 's' if live_count != 1 else '' }} en vivo; lo ves arriba con el marcador actualizado.{% elif total_games %}Hoy hay {{ total_games }} partido{{ 's' if total_games != 1 else '' }} programado{{ 's' if total_games != 1 else '' }} en {{ channel_name }}; arriba est&aacute; el horario de cada uno.{% else %}Hoy no tenemos partidos programados en {{ channel_name }}. Arriba aparecen los pr&oacute;ximos d&iacute;as.{% endif %}</p>
             <p><b>&iquest;{{ channel_name }} es gratis?</b> {% if ch_type == 'broadcast' %}{% if ch_pais_nombre %}<span class="dv-ca" data-dv-canal-pais="{{ ch_country }}"><span class="dv-ca-dentro">S&iacute;: es televisi&oacute;n abierta y no necesitas suscripci&oacute;n.</span><span class="dv-ca-fuera" hidden>En {{ ch_pais_nombre }} s&iacute;, porque es televisi&oacute;n abierta. Desde donde est&aacute;s no lo tenemos comprobado.</span></span>{% else %}S&iacute;: es televisi&oacute;n abierta y no necesitas suscripci&oacute;n.{% endif %}{% elif ch_type == 'streaming' %}No: requiere una suscripci&oacute;n de pago, aunque algunos planes incluyen prueba inicial.{% else %}No: forma parte de la televisi&oacute;n de paga, as&iacute; que necesitas un plan de cable o satélite que lo incluya.{% endif %}</p>
             <p><b>&iquest;Se puede ver {{ channel_name }} sin cable?</b> {% if stream_route %}S&iacute;. {{ stream_route[1] }}{% elif ch_type == 'streaming' %}S&iacute;, es una plataforma de streaming: solo necesitas internet y una cuenta.{% elif ch_type == 'broadcast' %}{% if ch_pais_nombre %}<span class="dv-ca" data-dv-canal-pais="{{ ch_country }}"><span class="dv-ca-dentro">S&iacute;, es TV abierta.</span><span class="dv-ca-fuera" hidden>En {{ ch_pais_nombre }} s&iacute;, es TV abierta. Fuera de all&iacute; depende del operador y no lo tenemos comprobado.</span></span>{% else %}S&iacute;, es TV abierta.{% endif %}{% else %}Depende de tu pa&iacute;s: algunos operadores ofrecen la se&ntilde;al en su propia app con tu cuenta de cable.{% endif %}</p>
@@ -406,6 +416,14 @@
 
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+ {#- Las curadas van también al schema: son las que la gente busca, así que
+     son las que vale la pena que Google pueda enseñar en el resultado.
+     striptags quita el <b> y tojson escapa y pone las comillas, que si no
+     una tilde o unas comillas dentro de la respuesta romperían el JSON-LD
+     entero y con él los otros datos estructurados de la página. -#}
+ {% for pregunta, respuesta in faq_canal %}
+ {"@type":"Question","name":{{ pregunta|tojson }},"acceptedAnswer":{"@type":"Answer","text":{{ respuesta|striptags|tojson }}}},
+ {% endfor %}
  {"@type":"Question","name":"¿Cómo ver {{ channel_name }} en vivo?","acceptedAnswer":{"@type":"Answer","text":"{{ howto }} {% if stream_route %}{{ stream_route[1] }}{% endif %}"}},
  {#- El schema no puede cambiar por visitante: es el mismo HTML cacheado y es
     lo que Google puede enseñar en el resultado. Así que aquí la frase lleva

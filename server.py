@@ -3018,6 +3018,77 @@ _GUIAS_POR_CANAL: dict[str, list[tuple[str, str]]] = {
 }
 
 
+# Preguntas curadas por canal, delante de las genéricas de la plantilla.
+#
+# POR QUÉ EXISTE ESTO. El 09/12/2026 miramos en Search Console qué busca de
+# verdad la gente que llega a nuestras tres fichas de canal más visitadas, y
+# las tres preguntas que más volumen tienen NO estaban contestadas en ningún
+# sitio de la página:
+#
+#   "ivc en vivo app"                                742 impresiones/mes
+#   "bym sport 2 en vivo"                            515
+#   "que canal es meridiano tv en señal abierta"     153 (su consulta nº 1)
+#
+# Y no lo estaban porque las respuestas no son las obvias: IVC no tiene app,
+# ByM Sport 2 casi no existe, y el número de Meridiano no se puede publicar.
+# Contestar eso con honestidad es contenido que no tiene nadie más.
+#
+# REGLA PARA AÑADIR AQUÍ: solo lo comprobado contra fuente primaria, con la
+# fecha en que se comprobó. Un número de canal inventado es peor que no decir
+# nada: el lector enciende la tele, no está, y no vuelve. Donde no hay dato,
+# se dice que no hay dato y se ofrece el camino que sí funciona.
+#
+# Sin enlaces salientes: se nombran los sitios y que el lector los busque. No
+# es por SEO, es porque un enlace que se rompe en una respuesta "verificada"
+# envejece peor que un nombre.
+_FAQ_POR_CANAL: dict[str, list[tuple[str, str]]] = {
+    "ivc": [
+        ("¿IVC tiene una app para ver en vivo?",
+         "No. IVC es de Ole Interactive, y las únicas apps que esa empresa "
+         "publica en Google Play y App Store son BeisbolPlay, BeisbolPlay TV "
+         "y 1 Baseball Network (comprobado el 09/12/2026). "
+         "<b>Cuidado:</b> en Google Play hay una aplicación llamada «IVC» que "
+         "no tiene nada que ver con el canal: es una herramienta interna de "
+         "ventas de Barcel (Grupo Bimbo), actualizada por última vez en 2022. "
+         "No sirve para ver IVC."),
+        ("¿Se puede ver IVC desde su página web?",
+         "Hoy no: ivcnetworks.com no responde (comprobado el 09/12/2026). "
+         "Las vías que sí funcionan son el canal de YouTube de IVC Networks, "
+         "donde transmiten la Liga FUTVE en directo y gratis, y las apps de tu "
+         "operadora —Simple Plus, InterGO o NetUno Go— con tus datos de "
+         "suscriptor."),
+    ],
+    "meridiano-tv": [
+        ("¿En qué canal es Meridiano TV en señal abierta?",
+         "Meridiano TV sigue emitiendo gratis en señal abierta en Venezuela: "
+         "lo confirmó el propio canal en enero de 2026. Pero <b>el número "
+         "cambia según la ciudad y el transmisor, y Meridiano no publica una "
+         "lista oficial</b>, así que no damos uno: los que circulan por ahí "
+         "vienen de antes de la migración a TDT y te mandarían a una "
+         "frecuencia vacía. Lo seguro es dejar que tu televisor haga la "
+         "búsqueda automática de canales. "
+         "Y si tienes internet, lo ves gratis en meridiano.net/meridianotv, "
+         "sin registro ni suscripción."),
+    ],
+    "bym-sport": [
+        ("¿Qué es ByM Sport 2 y en qué canal está?",
+         "Es una señal alterna que ByM Sport usa cuando hay partidos a la "
+         "misma hora. La emplearon en las eliminatorias sudamericanas de 2025 "
+         "y se veía por Simple Plus e InterGO, no por un número de canal "
+         "propio: <b>no tiene uno publicado</b>, no aparece en la web de ByM "
+         "Sport y no hay registro de que se haya usado desde septiembre de "
+         "2025 (comprobado el 09/12/2026). Para la LVBP, incluidos los "
+         "segundos juegos de las dobles carteleras, la transmisión va por la "
+         "señal principal."),
+        ("¿En qué canal está ByM Sport?",
+         "Según su propia página: Inter e Inter Go+ en el 111 y 111 HD, "
+         "Simple y Simpletv+ en el 111 y el 1111 en alta definición, y "
+         "Thundernet TV GO en el 150 y 150 HD (comprobado el 09/12/2026). "
+         "Su web no menciona NetUno ni Supercable."),
+    ],
+}
+
+
 @app.get("/canal/{channel_slug}", response_class=HTMLResponse)
 async def canal_page(request: Request, channel_slug: str, date: Optional[str] = Query(None)):
     """Per-channel page — all games airing on a specific channel today."""
@@ -3154,6 +3225,7 @@ async def canal_page(request: Request, channel_slug: str, date: Optional[str] = 
         "canal.html",
         context={
             "guias_canal": guias_canal,
+            "faq_canal": _FAQ_POR_CANAL.get(channel_slug, []),
             "channel_name": channel_name,
             "channel_slug": channel_slug,
             "channel_games": channel_games,
