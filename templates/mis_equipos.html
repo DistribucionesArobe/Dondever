@@ -23,13 +23,26 @@
         h1 { font-size:1.2rem; font-weight:800; margin-bottom:0.3rem; }
         .subtitle { font-size:0.8rem; color:#6b7280; margin-bottom:1rem; }
 
-        .team-chips { display:flex; flex-wrap:wrap; gap:0.4rem; margin-bottom:1.25rem; }
+        /* ── Los equipos, con escudo ──
+           La API ya mandaba logo en teams[] y home_logo/away_logo en cada
+           partido, y esta página no usaba ninguno: pintaba el slug en
+           minúsculas ("cruz azul") dentro de una píldora de texto. Con 400
+           equipos en el catálogo, el escudo se reconoce antes que el nombre. */
+        .team-chips { display:flex; flex-wrap:wrap; gap:0.5rem; margin-bottom:1.25rem; }
         .team-chip {
-            display:inline-flex; align-items:center; gap:0.3rem;
-            padding:0.3rem 0.7rem; border-radius:20px; font-size:0.72rem; font-weight:600;
-            background:#ecfdf5; color:#065f46; border:1px solid #a7f3d0; cursor:pointer;
+            display:inline-flex; align-items:center; gap:0.45rem;
+            padding:0.35rem 0.5rem 0.35rem 0.35rem; border-radius:24px;
+            font-size:0.78rem; font-weight:700;
+            background:#ecfdf5; color:#065f46; border:1px solid #a7f3d0;
         }
-        .team-chip .remove { color:#6b7280; font-size:0.8rem; margin-left:0.2rem; }
+        .team-chip img {
+            width:24px; height:24px; object-fit:contain; border-radius:50%;
+            background:#fff; padding:2px; flex-shrink:0;
+        }
+        .team-chip .remove {
+            color:#9ca3af; font-size:1rem; line-height:1; margin-left:0.15rem;
+            cursor:pointer; padding:0 0.15rem;
+        }
         .team-chip .remove:hover { color:#ef4444; }
 
         .day-group { margin-bottom:1.5rem; }
@@ -40,15 +53,27 @@
         .day-header .day-count { font-weight:400; color:#9ca3af; font-size:0.75rem; }
 
         .game-row {
-            display:grid; grid-template-columns:55px 1fr auto; gap:0.6rem; align-items:center;
-            padding:0.6rem 0.75rem; border-bottom:1px solid #e5e7eb; text-decoration:none; color:inherit;
+            display:grid; grid-template-columns:58px 1fr auto; gap:0.7rem; align-items:center;
+            padding:0.7rem 0.75rem; border-bottom:1px solid #e5e7eb; text-decoration:none; color:inherit;
             transition:background 0.15s;
         }
         .game-row:hover { background:#f0fdf4; }
         .game-row:last-child { border-bottom:none; }
+        /* Las filas de "próximos" vienen de la API sin url (la ruta /partido/
+           sólo existe para los de hoy), así que no se pintan como enlace:
+           antes llevaban href="#" y al pulsarlas no pasaba nada. */
+        .game-row.sin-enlace { cursor:default; }
+        .game-row.sin-enlace:hover { background:transparent; }
         .gr-time { font-size:0.8rem; font-weight:700; color:#f97316; }
-        .gr-teams { font-size:0.85rem; font-weight:600; }
-        .gr-league { font-size:0.65rem; color:#9ca3af; }
+        .gr-teams {
+            display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;
+            font-size:0.88rem; font-weight:700;
+        }
+        .gr-teams img {
+            width:26px; height:26px; object-fit:contain; flex-shrink:0;
+        }
+        .gr-vs { font-size:0.7rem; font-weight:600; color:#9ca3af; margin:0 0.1rem; }
+        .gr-league { font-size:0.65rem; color:#9ca3af; margin-top:0.15rem; }
         .gr-channel { font-size:0.68rem; color:#059669; font-weight:600; text-align:right; }
 
         .live-dot { display:inline-block; width:6px; height:6px; border-radius:50%; background:#ef4444; margin-right:3px; animation:pulse 1.5s infinite; }
@@ -119,21 +144,48 @@
         return;
     }
 
-    // Render team chips
-    slugs.forEach(function(slug) {
-        var chip = document.createElement('span');
-        chip.className = 'team-chip';
-        chip.innerHTML = slug.replace(/-/g,' ') + ' <span class="remove" title="Dejar de seguir">&times;</span>';
-        chip.querySelector('.remove').onclick = function() {
-            var arr = slugs.filter(function(s) { return s !== slug; });
-            localStorage.setItem('dv_my_teams', JSON.stringify(arr));
-            slugs = arr;
-            chip.remove();
-            if (arr.length === 0) location.reload();
-            else loadAgenda();
-        };
-        chipsEl.appendChild(chip);
-    });
+    function esc(s) {
+        return String(s == null ? '' : s)
+            .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+            .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    // Título bonito a partir del slug. Es el respaldo para cuando la API aún
+    // no ha contestado o el equipo no está en POPULAR_TEAMS: antes esto era
+    // TODO lo que se mostraba, y por eso se leía "cruz azul" en minúsculas.
+    function bonito(slug) {
+        return slug.replace(/-/g,' ').replace(/\b\w/g, function(c) {
+            return c.toUpperCase();
+        });
+    }
+
+    // Los chips se pintan dos veces a propósito: primero con el nombre
+    // deducido del slug, para que la página no arranque vacía, y otra vez
+    // cuando la API trae el nombre real y el escudo.
+    function pintarChips(info) {
+        chipsEl.innerHTML = '';
+        slugs.forEach(function(slug) {
+            var t = (info || {})[slug] || {};
+            var chip = document.createElement('span');
+            chip.className = 'team-chip';
+            chip.innerHTML =
+                (t.logo ? '<img src="' + esc(t.logo) + '" alt="" loading="lazy">' : '') +
+                '<a href="/equipo/' + encodeURIComponent(slug) + '" ' +
+                'style="color:inherit;text-decoration:none;">' +
+                esc(t.name || bonito(slug)) + '</a>' +
+                '<span class="remove" title="Dejar de seguir" role="button">&times;</span>';
+            chip.querySelector('.remove').onclick = function() {
+                var arr = slugs.filter(function(s) { return s !== slug; });
+                localStorage.setItem('dv_my_teams', JSON.stringify(arr));
+                slugs = arr;
+                chip.remove();
+                if (arr.length === 0) location.reload();
+                else loadAgenda();
+            };
+            chipsEl.appendChild(chip);
+        });
+    }
+    pintarChips(null);
 
     function loadAgenda() {
         contentEl.innerHTML = '<div class="loading">Cargando agenda...</div>';
@@ -150,6 +202,31 @@
 
     function renderAgenda(data) {
         var allGames = (data.today || []).concat(data.upcoming || []);
+
+        // Los chips se repintan con el nombre real y el escudo.
+        //
+        // El escudo NO viene en data.teams: la API lo pide con
+        // info.get("logo") pero POPULAR_TEAMS sólo guarda name y league, así
+        // que ese campo llega siempre vacío. Los que sí son reales son los de
+        // los partidos, que salen de ESPN. Así que el escudo del equipo se
+        // saca de su propio partido, casando por nombre. Si el equipo no
+        // juega en estos 7 días se queda sin escudo, y es lo correcto: antes
+        // de inventar uno, mejor ninguno.
+        var porSlug = {};
+        (data.teams || []).forEach(function(t) { porSlug[t.slug] = t; });
+        allGames.forEach(function(g) {
+            var t = porSlug[g.team_slug];
+            if (!t || t.logo) return;
+            var nom = (t.name || '').toLowerCase();
+            if (!nom) return;
+            if (g.home_logo && (g.home_name || '').toLowerCase().indexOf(nom) !== -1) {
+                t.logo = g.home_logo;
+            } else if (g.away_logo && (g.away_name || '').toLowerCase().indexOf(nom) !== -1) {
+                t.logo = g.away_logo;
+            }
+        });
+        pintarChips(porSlug);
+
         if (allGames.length === 0) {
             contentEl.innerHTML = '<div class="empty-state">' +
                 '<h2>Sin partidos pr&oacute;ximos</h2>' +
@@ -192,13 +269,24 @@
                 var timeStr = h + ':' + (m < 10 ? '0' : '') + m;
                 var isLive = g.state === 'in';
                 var isFinal = g.state === 'post';
-                var url = g.url || '#';
                 var timeHtml = isLive ? '<span class="live-dot"></span>EN VIVO' : (isFinal ? 'FINAL' : timeStr);
                 var channel = g.channels || '';
-                html += '<a class="game-row" href="' + url + '">';
+
+                // Los "próximos" llegan sin url, así que esos no son enlace.
+                // Antes salían con href="#" y pulsarlas no hacía nada.
+                var hayUrl = !!(g.url);
+                html += hayUrl
+                    ? '<a class="game-row" href="' + esc(g.url) + '">'
+                    : '<div class="game-row sin-enlace">';
                 html += '<div class="gr-time">' + timeHtml + '</div>';
-                html += '<div><div class="gr-teams">' + (g.away_name || '?') + ' vs ' + (g.home_name || '?') + '</div>';
-                html += '<div class="gr-league">' + (g.league_name || '') + '</div></div>';
+                html += '<div><div class="gr-teams">';
+                if (g.away_logo) html += '<img src="' + esc(g.away_logo) + '" alt="" loading="lazy">';
+                html += '<span>' + esc(g.away_name || '?') + '</span>';
+                html += '<span class="gr-vs">vs</span>';
+                if (g.home_logo) html += '<img src="' + esc(g.home_logo) + '" alt="" loading="lazy">';
+                html += '<span>' + esc(g.home_name || '?') + '</span>';
+                html += '</div>';
+                html += '<div class="gr-league">' + esc(g.league_name || '') + '</div></div>';
                 // Mismo criterio que la portada: si el canal viene del default
                 // de la liga y no de la transmisión confirmada, se dice.
                 if (channel) {
@@ -206,7 +294,7 @@
                         ? ' <span style="opacity:0.7;">&middot; probable</span>' : '';
                     html += '<div class="gr-channel">' + channel + probable + '</div>';
                 }
-                html += '</a>';
+                html += hayUrl ? '</a>' : '</div>';
             });
             html += '</div>';
         });
