@@ -343,7 +343,42 @@
             <a href="/equipo/{{ team_slug }}" style="display:inline-block;margin-top:0.7rem;font-size:0.8rem;font-weight:700;color:#059669;text-decoration:none;">Calendario completo de {{ team_name }} &rarr;</a>
         </div>
         {% else %}
-        <p style="margin-top:0.4rem;font-size:0.85rem;">Vuelve el d&iacute;a del juego para ver canales y horarios, o revisa el <a href="/equipo/{{ team_slug }}" style="color:#059669;font-weight:700;">calendario de {{ team_name }}</a>.</p>
+        {#- Ni hoy ni próximo: la competición está parada.
+
+            Aquí ponía "Vuelve el día del juego para ver canales y horarios".
+            Medido el 09/12/2026 en Search Console sobre
+            /equipo/boca-juniors/en/espana: 1.371 impresiones en 28 días,
+            posición media 6,7 —primera página— y CTR 1,6%. Mil personas al
+            mes preguntando "dónde ver Boca hoy en España" y la respuesta era
+            despedirlas. En posición 6,7 lo normal sería 3-5%.
+
+            La causa no era un fallo: la Liga Argentina de verdad no tiene
+            partidos (cero en 20 días, comprobado contra ESPN ese día). Pero
+            una cosa es no tener partido y otra no tener nada que decir.
+
+            Lo que SÍ se puede afirmar sin inventar: que la competición está
+            parada. La fecha de regreso NO se pone porque no la tenemos: para
+            el béisbol existe (statsapi la da, ver el bloque off-season de
+            /equipo/) y para el resto de ligas habría que buscarla una por
+            una. Inventar un "vuelve en enero" sería justo lo que no hacemos.
+
+            Y se dan dos salidas reales en vez de un "vuelve otro día": el
+            calendario del equipo y lo que sí hay hoy en ese país. -#}
+        <p style="margin-top:0.4rem;font-size:0.85rem;color:#4b5563;">
+            No hay partidos de {{ team_league or 'su competici&oacute;n' }} programados por ahora:
+            la temporada est&aacute; parada. En cuanto se publique el calendario,
+            esta p&aacute;gina vuelve a mostrar el canal y la hora de {{ country_name }}.
+        </p>
+        <div style="margin-top:0.7rem;display:flex;gap:0.5rem;flex-wrap:wrap;">
+            <a href="/equipo/{{ team_slug }}" style="display:inline-block;font-size:0.8rem;font-weight:700;color:#fff;background:#059669;padding:0.45rem 0.9rem;border-radius:8px;text-decoration:none;">Calendario de {{ team_name }} &rarr;</a>
+            {#- Solo si esa guía existe: Chile, Ecuador y Perú están en
+                TEAM_COUNTRY_SEO pero no en COUNTRY_PAGES. Ver el servidor. -#}
+            {% if pais_tiene_guia %}
+            <a href="/donde-ver-en-{{ country_slug }}" style="display:inline-block;font-size:0.8rem;font-weight:700;color:#059669;border:1px solid #a7f3d0;padding:0.45rem 0.9rem;border-radius:8px;text-decoration:none;">{{ country_flag }} Qu&eacute; hay hoy en {{ country_name }} &rarr;</a>
+            {% else %}
+            <a href="/" style="display:inline-block;font-size:0.8rem;font-weight:700;color:#059669;border:1px solid #a7f3d0;padding:0.45rem 0.9rem;border-radius:8px;text-decoration:none;">Qu&eacute; hay hoy &rarr;</a>
+            {% endif %}
+        </div>
         {% endif %}
     </div>
     {% endif %}

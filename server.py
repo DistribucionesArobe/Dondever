@@ -13224,6 +13224,11 @@ async def team_country_page(request: Request, team_slug: str, country_slug: str)
         "country_flag": country["flag"],
         "country_channels": country_channels,
         "country_tip": country_tip,
+        # ¿Existe /donde-ver-en-<país>? TEAM_COUNTRY_SEO tiene once países y
+        # COUNTRY_PAGES solo ocho: Chile, Ecuador y Perú no tienen guía. Sin
+        # esta comprobación, el enlace de salida que se añadió el 09/12/2026
+        # al bloque de temporada parada mandaría a un 404 en esos tres.
+        "pais_tiene_guia": country_slug in COUNTRY_PAGES,
         "games": games,
         "next_game": next_game,
         "all_countries": all_countries,
