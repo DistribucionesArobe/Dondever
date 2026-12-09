@@ -1029,47 +1029,12 @@
         }
         .gc-details-link:hover { background: #10b981; color: #fff; }
 
-        /* ── Mis equipos (personalized section) ── */
-        .my-teams-section {
-            max-width: 1100px; margin: 0 auto; padding: 0 1rem;
-        }
-        .my-teams-header {
-            background: linear-gradient(135deg, #f59e0b, #eab308);
-            color: #fff; padding: 0.45rem 1rem; border-radius: 12px 12px 0 0;
-            display: flex; align-items: center; justify-content: space-between;
-            font-size: 0.8rem; font-weight: 700;
-        }
-        .my-teams-header .league-count {
-            background: rgba(255,255,255,.25); color: #fff;
-        }
-        .my-teams-body { background: #fffbeb; border: 1px solid #fde68a; border-top: none; border-radius: 0 0 12px 12px; overflow: hidden; margin-bottom: 1rem; }
-        .my-teams-body .game-card { border-left: 3px solid #f59e0b; margin: 0; border-radius: 0; }
-        .my-teams-empty {
-            padding: 0.4rem 0.75rem; font-size: 0.72rem; color: #92400e; text-align: center;
-        }
-        .my-teams-empty .quick-add-teams { display: none; }
-        .my-teams-empty .quick-add-btn { display: none; }
-        .my-teams-empty .quick-add-search {
-            display: inline; margin-left: 0.3rem; font-size: 0.72rem; color: #d97706;
-            cursor: pointer; text-decoration: underline; font-weight: 600;
-        }
-        body.dark-mode .my-teams-empty .quick-add-btn { background: #451a03; border-color: #78350f; color: #fbbf24; }
-        body.dark-mode .my-teams-empty .quick-add-search { color: #fbbf24; }
-        body.dark-mode .my-teams-body { background: #292524; border-color: #78350f; }
-        body.dark-mode .my-teams-header { background: linear-gradient(135deg, #b45309, #92400e); }
-        body.dark-mode .my-teams-empty { color: #fbbf24; }
-        #myTeamsUpcoming { padding: 0 0.75rem 0.5rem; }
-        #myTeamsUpcoming h3 { font-size: 0.75rem; font-weight: 700; color: #92400e; margin: 0.5rem 0 0.3rem; }
-        body.dark-mode #myTeamsUpcoming h3 { color: #fbbf24; }
-        .upcoming-mini { display:flex; align-items:center; gap:0.5rem; padding:0.4rem 0.5rem; border-bottom:1px solid #fde68a; font-size:0.75rem; text-decoration:none; color:inherit; }
-        .upcoming-mini:last-child { border-bottom:none; }
-        .upcoming-mini:hover { background:#fef3c7; }
-        body.dark-mode .upcoming-mini { border-color:#78350f; }
-        body.dark-mode .upcoming-mini:hover { background:#451a03; }
-        .upcoming-mini .um-date { color:#b45309; font-weight:700; min-width:55px; font-size:0.68rem; }
-        .upcoming-mini .um-teams { flex:1; font-weight:600; }
-        .upcoming-mini .um-league { color:#9ca3af; font-size:0.65rem; }
-        body.dark-mode .upcoming-mini .um-date { color:#fbbf24; }
+        /* Aquí vivía el CSS del recuadro naranja de "Mis equipos": .my-teams-*,
+           #myTeamsUpcoming y .upcoming-mini. Unas 40 reglas, con sus variantes
+           de modo oscuro. El recuadro se retiró de index.html el 09/12/2026 y
+           lo sustituye la tira de una línea (#misEquiposTira), que se estila
+           en su propio atributo style. Sin HTML que estilar, esto era peso
+           muerto en todas las cargas de la portada. */
 
         /* ── Onboarding Modal ── */
         .onboard-overlay {
@@ -1419,29 +1384,10 @@
         }
         .results-toggle:hover { color: #10b981; }
 
-        /* ── "Lo siguiente": el ancla cuando no hay nada en vivo ── */
-        .next-up { margin-bottom: 1rem; }
-        .nx-card {
-            display: block; padding: .85rem 1rem; border-radius: 14px;
-            text-decoration: none; color: #fff;
-            background: linear-gradient(135deg, #0f766e 0%, #10b981 55%, #34d399 100%);
-            transition: transform .15s;
-        }
-        .nx-card:hover { transform: translateY(-1px); }
-        .nx-top { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
-        .nx-kicker { font-size: .66rem; font-weight: 900; letter-spacing: .09em;
-                     text-transform: uppercase; opacity: .9; }
-        /* La cuenta atrás la rellena el JS; hasta entonces se ve la hora, que
-           ya es una respuesta válida y no un hueco. */
-        .nx-count { font-size: .95rem; font-weight: 900; font-variant-numeric: tabular-nums; }
-        .nx-teams { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; margin-top: .5rem; }
-        .nx-teams img { width: 22px; height: 22px; object-fit: contain; }
-        .nx-nm { font-size: 1rem; font-weight: 800; }
-        .nx-vs { font-size: .72rem; font-weight: 700; opacity: .75; margin: 0 .15rem; }
-        .nx-meta { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .5rem; }
-        .nx-liga, .nx-ch { font-size: .68rem; font-weight: 700;
-                           background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.28);
-                           border-radius: 6px; padding: .15rem .45rem; }
+        /* Aquí vivía el CSS de "Lo siguiente" (.next-up y .nx-*): la tarjeta
+           verde con degradado que salía cuando no había nada en vivo. Se
+           retiró de index.html el 09/12/2026 por repetir lo que ya decía el
+           recuadro de abajo y comerse una franja de la primera pantalla. */
         /* Etiqueta de los resultados que se muestran sin plegar (≤3). Mismo
            tono discreto que el botón, pero sin aparentar que se puede pulsar. */
         .results-label {

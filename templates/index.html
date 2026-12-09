@@ -584,69 +584,32 @@
        razonamiento sigue siendo válido si algún día la portada pesa. #}
     {% endif %}
 
-    {# ── ⏱ LO SIGUIENTE (sólo cuando no hay nada en vivo) ──
+    {# ── Aquí vivían DOS recuadros grandes. Retirados el 09/12/2026 ──
 
-       Sin EN VIVO la portada arrancaba vacía: filtros, clásicos y directo al
-       anuncio. Esto pone arriba el partido más cercano con su cuenta atrás,
-       que es justo lo que viene a preguntar quien entra y no ve nada rojo.
+       1. "⏱ LO SIGUIENTE": una tarjeta verde a todo lo ancho con el próximo
+          partido del día y su cuenta atrás, cuando no había nada en vivo.
+       2. "⭐ MIS EQUIPOS": el recuadro naranja con las tarjetas de los
+          partidos de tus equipos y una lista de próximos.
 
-       Lleva data-league para que el filtro de liga lo trate como a EN VIVO:
-       si filtras por una liga que no es la suya, se va. #}
-    {% if not live_games and proximo_hoy %}
-    {% set pg = proximo_hoy %}
-    {% set p_izq = pg.sport in ('soccer', 'boxing', 'mma') %}
-    {% set p_a = pg.home if p_izq else pg.away %}
-    {% set p_b = pg.away if p_izq else pg.home %}
-    <section class="next-up" id="secNextUp" data-league="{{ pg.league_slug }}">
-        <a href="{{ pg|game_url }}" class="nx-card">
-            <div class="nx-top">
-                <span class="nx-kicker">&#9201; Lo siguiente</span>
-                <span class="nx-count" data-utc="{{ pg.date }}">{{ format_mx_time(pg.date) }}</span>
-            </div>
-            <div class="nx-teams">
-                {% if p_a.logo %}<img src="{{ p_a.logo }}" alt="{{ p_a.name }}" loading="lazy">{% endif %}
-                <span class="nx-nm">{{ p_a.name }}</span>
-                <span class="nx-vs">vs</span>
-                {% if p_b.logo %}<img src="{{ p_b.logo }}" alt="{{ p_b.name }}" loading="lazy">{% endif %}
-                <span class="nx-nm">{{ p_b.name }}</span>
-            </div>
-            <div class="nx-meta">
-                <span class="nx-liga">{{ pg.emoji }} {{ pg.league_name }}</span>
-                {% if pg.broadcasts %}<span class="nx-ch">&#128250; {{ pg.broadcasts[0].channel }}</span>{% endif %}
-            </div>
-        </a>
-    </section>
-    {% endif %}
+       POR QUÉ SE VAN. Entre los dos ocupaban dos franjas enteras antes del
+       primer partido, y encima el bloque naranja llevaba un anuncio metido
+       dentro: con los automáticos activados, la portada mostraba tres
+       bloques grandes del MISMO anunciante seguidos antes de contestar a lo
+       que viene la gente a preguntar.
 
-    {# ── ⭐ MIS EQUIPOS (populated dynamically via JS) ──
+       Y se repetían entre sí: el verde decía "próximo partido en 3h 56m" y
+       el naranja, justo debajo, volvía a dar el próximo partido más una
+       lista de "Próximos partidos". La misma respuesta tres veces.
 
-       Sólo en la portada sin filtrar. Si alguien pulsó "BÁSQUET" ya dijo a qué
-       viene, y encontrarse "Mis equipos · ninguno de tus favoritos juega hoy"
-       ocupando 244 px antes del primer partido de la NBA es contestarle otra
-       cosa. Sus equipos siguen a un clic, en "TODOS". #}
-    {% if not current_sport and not current_league %}
-    <section class="my-teams-section" id="secMyTeams" style="display:none;">
-        <div class="my-teams-header">
-            <span>&#11088; Mis equipos</span>
-            <span style="display:flex;align-items:center;gap:0.4rem;">
-                <span class="league-count" id="myTeamsCount" style="display:none;">0</span>
-                <span onclick="if(typeof showOnboarding==='function')showOnboarding()" style="cursor:pointer;background:rgba(255,255,255,.25);color:#fff;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:0.9rem;font-weight:700;" title="Agregar equipos">+</span>
-            </span>
-        </div>
-        <div class="my-teams-body" id="myTeamsBody">
-            <div class="my-teams-empty" id="myTeamsEmpty">
-                <span id="myTeamsEmptyMsg">Sigue equipos para ver sus partidos aqu&iacute;</span>
-                <span class="quick-add-search" onclick="if(typeof showOnboarding==='function')showOnboarding()">+ Agregar</span>
-                <div id="myTeamsFollowedList" style="display:none;padding:0.3rem 0;"></div>
-                <div class="quick-add-teams" id="quickAddTeams"></div>
-            </div>
-            <div id="myTeamsUpcoming" style="display:none;"></div>
-            <div id="myTeamsFooter" style="display:none; text-align:center; padding:0.6rem;">
-                <a href="/mis-equipos" style="color:#d97706; font-size:0.78rem; font-weight:700; text-decoration:none;">Ver agenda completa (7 d&iacute;as) &rarr;</a>
-            </div>
-        </div>
-    </section>
-    {% endif %}
+       LO QUE LOS SUSTITUYE: la tira de una línea de arriba
+       (#misEquiposTira, junto a los iconos de deportes), que ya existía
+       para el caso "ninguno de tus equipos juega hoy" y ahora cubre los
+       tres casos. Lleva el dato y un enlace a /mis-equipos, que es la
+       página que ya tenía la agenda de 7 días.
+
+       El razonamiento es el mismo que el del 17/10/2026, cuando se midieron
+       300 px para decir "ninguno juega hoy": en la portada va la respuesta,
+       no la navegación. Solo que ahora también aplica cuando SÍ juegan. #}
 
 
 {#
@@ -1546,11 +1509,8 @@
         // Cada tarjeta trae data-league con el slug, así que se filtra por ahí,
         // y la cuenta de la cabecera se recalcula para que no mienta.
         function filtrarEnVivo(soloSlug) {
-            // "Lo siguiente" sigue la misma regla: si filtras por otra liga,
-            // no pinta nada arriba un partido que no es el que pediste.
-            var nx = document.getElementById('secNextUp');
-            if (nx) nx.style.display =
-                (!soloSlug || nx.getAttribute('data-league') === soloSlug) ? '' : 'none';
+            // Aquí se escondía #secNextUp ("Lo siguiente") cuando filtrabas por
+            // otra liga. Esa sección se retiró el 09/12/2026.
             var sec = document.getElementById('secLive');
             if (!sec) return;
             var cards = sec.querySelectorAll('.game-card');
@@ -1695,12 +1655,15 @@
         // encontrarse "ninguno de tus favoritos juega hoy" ocupando un bloque
         // entero antes del primer partido es contestarle otra cosa. Con la
         // Liga MX filtrada, eso era literalmente lo primero de la página.
+        //
+        // Desde el 09/12/2026 esto opera sobre la TIRA de una línea, no sobre
+        // el recuadro naranja, que ya no existe. El criterio no cambia.
         function mostrarMisEquipos(visible) {
-            var m = document.getElementById('secMyTeams');
+            var m = document.getElementById('misEquiposTira');
             if (!m) return;
-            // Sólo se vuelve a mostrar si el JS de favoritos lo había sacado:
-            // si no hay equipos seguidos, el bloque está oculto por su cuenta
-            // y aquí no hay que resucitarlo.
+            // Sólo se vuelve a mostrar si estaba visible antes de filtrar: si
+            // no hay equipos seguidos la tira tampoco se pinta sola, y aquí no
+            // hay que resucitarla.
             if (!visible) {
                 if (m.style.display !== 'none') m.dataset.dvVisible = '1';
                 m.style.display = 'none';
@@ -1909,28 +1872,8 @@
     }
 
 
-    // ── Cuenta atrás de "Lo siguiente" ──
-    //
-    // El servidor pinta la hora; esto la cambia por "en 2h 14m" cuando falta
-    // menos de un día. Si el JS no corre o tarda, se queda la hora, que ya
-    // contesta la pregunta: nunca hay un hueco ni un "--:--".
-    (function() {
-        var el = document.querySelector('#secNextUp .nx-count');
-        if (!el || !el.dataset.utc) return;
-        var t = Date.parse(el.dataset.utc);
-        if (isNaN(t)) return;
-        var hora = el.textContent;
-        function pinta() {
-            var ms = t - Date.now();
-            if (ms <= 0) { el.textContent = 'Empezando'; return; }
-            var min = Math.floor(ms / 60000);
-            if (min >= 1440) { el.textContent = hora; return; }
-            var h = Math.floor(min / 60), m = min % 60;
-            el.textContent = h ? ('en ' + h + 'h ' + m + 'm') : ('en ' + m + ' min');
-        }
-        pinta();
-        setInterval(pinta, 30000);
-    })();
+    // Aquí vivía la cuenta atrás de "Lo siguiente" ("en 2h 14m"). Se fue con
+    // la sección, el 09/12/2026.
 
     // ── Geo-filter: hide local leagues from non-matching countries ──
     function applyGeoFilter() {
@@ -2455,21 +2398,79 @@
     };
     var dvEsc = window.dvEsc;
 
+    // El "+ equipos" de la tira. Lo usan dos de los tres casos, así que vive
+    // aquí en vez de repetirse. Abre el onboarding si está cargado y, si no,
+    // manda a /mis-equipos, que hace lo mismo sin JS.
+    function dvTiraBotonAgregar() {
+        var btn = document.getElementById('tiraAgregar');
+        if (!btn) return;
+        btn.onclick = function() {
+            if (typeof showOnboarding === 'function') showOnboarding();
+            else window.location.href = '/mis-equipos';
+        };
+    }
+
     // ── "Mis equipos" en una línea, arriba con los deportes ──
     //
-    // Sustituye al recuadro naranja cuando ninguno de tus equipos juega hoy.
-    // Lleva lo único que ese recuadro decía en ese caso: quiénes son tus
-    // equipos y cuándo juega el próximo.
+    // Desde el 09/12/2026 ESTO SUSTITUYE AL RECUADRO NARANJA SIEMPRE, no solo
+    // cuando ninguno de tus equipos juega. El recuadro se retiró del HTML; el
+    // porqué está en el comentario que dejó en su sitio.
     //
-    // slugs == null → se esconde (hay partidos tuyos hoy, manda el recuadro).
-    function dvTiraMisEquipos(slugs) {
+    // Tres casos, los tres en un renglón:
+    //
+    //   sin equipos seguidos  →  "Elige tus equipos y velos primero  + equipos"
+    //   con equipos, juegan   →  "N hoy: Away vs Home 20:07  ·  agenda →"
+    //   con equipos, ninguno  →  "Chivas · Tigres — ninguno juega hoy · próximo…"
+    //
+    // `partidos` son las tarjetas de hoy que ya casó buildMyTeamsSection. Si
+    // llega vacío o sin definir, se asume que no juega ninguno.
+    function dvTiraMisEquipos(slugs, partidos) {
         var tira = document.getElementById('misEquiposTira');
         if (!tira) return;
+
+        // Sin equipos seguidos: antes aquí se escondía la tira y mandaba el
+        // recuadro, que era quien invitaba a seguir equipos. Ya no hay
+        // recuadro, así que la invitación tiene que vivir aquí o se pierde
+        // la única puerta al onboarding desde la portada.
         if (!slugs || !slugs.length) {
-            tira.style.display = 'none';
-            tira.innerHTML = '';
+            tira.innerHTML =
+                '<span style="color:#fbbf24;">&#9733;</span> ' +
+                'Elige tus equipos y velos primero ' +
+                '<button type="button" id="tiraAgregar" style="background:none;' +
+                'border:1px dashed rgba(255,255,255,.35);color:#cbd5e1;border-radius:14px;' +
+                'padding:.1rem .55rem;font-size:.7rem;font-weight:700;cursor:pointer;' +
+                'white-space:nowrap;">+ equipos</button>';
+            tira.style.display = '';
+            dvTiraBotonAgregar();
             return;
         }
+
+        // Sí juega alguno hoy: la tira lleva el dato que antes justificaba el
+        // recuadro entero —cuántos y cuál es el primero— y manda a la agenda.
+        if (partidos && partidos.length) {
+            var pri = partidos[0];
+            var eq = (pri.dataset.teams || '').split(',');
+            var hora = pri.querySelector('.game-time, .gc-time');
+            var enlace = pri.querySelector('a[href*="/partido/"]');
+            tira.innerHTML =
+                '<span style="color:#fbbf24;">&#9733;</span> ' +
+                '<a href="/mis-equipos" style="color:#fbbf24;font-weight:700;' +
+                'text-decoration:none;">Mis equipos</a> ' +
+                '<span style="opacity:.5;">&middot;</span> ' +
+                '<strong style="color:#e2e8f0;">' + partidos.length + ' hoy</strong>' +
+                (eq.length >= 2
+                    ? ' <span style="opacity:.5;">&middot;</span> ' +
+                      '<a href="' + (enlace ? enlace.getAttribute('href') : '/mis-equipos') +
+                      '" style="color:#e2e8f0;font-weight:600;text-decoration:none;">' +
+                      dvEsc(eq[0] + ' vs ' + eq[1]) + '</a>'
+                    : '') +
+                (hora ? ' <span style="opacity:.7;">' + dvEsc(hora.textContent.trim()) + '</span>' : '') +
+                ' <a href="/mis-equipos" style="color:#10b981;font-weight:700;' +
+                'text-decoration:none;white-space:nowrap;">agenda &rarr;</a>';
+            tira.style.display = '';
+            return;
+        }
+
         function bonito(slug) {
             return slug.replace(/-/g, ' ').replace(/\b\w/g, function(c) {
                 return c.toUpperCase();
@@ -2495,14 +2496,7 @@
             ' <a href="/mis-equipos" style="color:#10b981;font-weight:700;' +
             'text-decoration:none;white-space:nowrap;">agenda &rarr;</a>';
         tira.style.display = '';
-
-        var btnAgregar = document.getElementById('tiraAgregar');
-        if (btnAgregar) {
-            btnAgregar.onclick = function() {
-                if (typeof showOnboarding === 'function') showOnboarding();
-                else window.location.href = '/mis-equipos';
-            };
-        }
+        dvTiraBotonAgregar();
 
         // El próximo partido se pide a la misma API que ya usaba el recuadro,
         // así que no son llamadas nuevas: es la de siempre, con el resultado
@@ -2529,41 +2523,22 @@
             .catch(function() { /* sin próximo, la línea sigue siendo útil */ });
     }
 
-    // ── Build "Mis equipos" section at top ────────
+    // ── Build "Mis equipos" ────────
+    //
+    // Desde el 09/12/2026 ya no construye ningún recuadro: solo averigua qué
+    // partidos de hoy son de tus equipos y se lo pasa a la tira de arriba.
+    // El recuadro naranja y todos sus nodos (#secMyTeams, #myTeamsBody,
+    // #myTeamsUpcoming, #quickAddTeams…) ya no están en el HTML, así que aquí
+    // no se busca ninguno. Sigue llamándose igual porque la llaman desde
+    // cuatro sitios, incluida la estrella de cada tarjeta.
     function buildMyTeamsSection() {
-        var sec = document.getElementById('secMyTeams');
-        var body = document.getElementById('myTeamsBody');
-        var countEl = document.getElementById('myTeamsCount');
-        var emptyEl = document.getElementById('myTeamsEmpty');
-        var upcomingEl = document.getElementById('myTeamsUpcoming');
-        var footerEl = document.getElementById('myTeamsFooter');
-        if (!sec || !body) return;
-
         // Re-read slugs (may have changed via team page)
         try { myTeamSlugs = JSON.parse(localStorage.getItem('dv_my_teams') || '[]'); } catch(e) {}
 
-        // Remove previously cloned cards (keep the empty + upcoming + footer)
-        body.querySelectorAll('.game-card').forEach(function(c) { c.remove(); });
-
-        var emptyMsg = document.getElementById('myTeamsEmptyMsg');
-        var quickAdd = document.getElementById('quickAddTeams');
-
         var hasFavs = favTeams.length > 0 || favLeaguesList.length > 0 || myTeamSlugs.length > 0;
 
-        var followedList = document.getElementById('myTeamsFollowedList');
-
         if (!hasFavs) {
-            // Sin equipos seguidos no hay nada que resumir arriba; el recuadro
-            // se queda porque es el que invita a seguir equipos.
             dvTiraMisEquipos(null);
-            sec.style.display = 'block';
-            if (emptyEl) emptyEl.style.display = '';
-            if (emptyMsg) emptyMsg.textContent = 'Sigue a tus equipos favoritos para ver sus partidos aquí';
-            if (quickAdd) quickAdd.style.display = '';
-            if (followedList) followedList.style.display = 'none';
-            if (upcomingEl) upcomingEl.style.display = 'none';
-            if (footerEl) footerEl.style.display = 'none';
-            countEl.style.display = 'none';
             return;
         }
 
@@ -2596,95 +2571,20 @@
             }
         });
 
-        sec.style.display = 'block';
+        // Los partidos en vivo primero; es el orden que ya tenía el recuadro
+        // y el que decide cuál sale en la tira.
+        matched.sort(function(a, b) {
+            var aLive = a.classList.contains('live') ? 0 : (a.classList.contains('final') ? 2 : 1);
+            var bLive = b.classList.contains('live') ? 0 : (b.classList.contains('final') ? 2 : 1);
+            return aLive - bLive;
+        });
 
-        if (matched.length === 0) {
-            // Nadie tuyo juega hoy: eso se dice arriba en una línea y el
-            // recuadro entero se va. Ver dvTiraMisEquipos.
-            sec.style.display = 'none';
-            dvTiraMisEquipos(myTeamSlugs);
-            if (emptyEl) { emptyEl.style.display = ''; }
-            if (emptyMsg) emptyMsg.textContent = 'Ninguno de tus favoritos juega hoy';
-            if (quickAdd) quickAdd.style.display = 'none';
-            countEl.style.display = 'none';
-            // Show followed teams as clickable chips
-            if (followedList && myTeamSlugs.length > 0) {
-                var chipsHtml = '<p style="font-size:0.72rem;color:var(--text-secondary,#9ca3af);margin:0 0 0.4rem;">Tus equipos:</p><div style="display:flex;flex-wrap:wrap;gap:0.3rem;">';
-                myTeamSlugs.forEach(function(slug) {
-                    var name = slug.replace(/-/g, ' ').replace(/\b\w/g, function(c){ return c.toUpperCase(); });
-                    chipsHtml += '<a href="/equipo/' + slug + '" style="display:inline-block;padding:0.25rem 0.6rem;border-radius:16px;background:var(--bg-card,#f3f4f6);border:1px solid var(--border,#e5e7eb);color:var(--text-primary,#374151);font-size:0.7rem;font-weight:600;text-decoration:none;">' + name + '</a>';
-                });
-                chipsHtml += '</div>';
-                followedList.innerHTML = chipsHtml;
-                followedList.style.display = '';
-            }
-        } else {
-            // Sí juega alguno: el recuadro de abajo tiene algo que mostrar y
-            // la tira de arriba sobra.
-            dvTiraMisEquipos(null);
-            if (emptyEl) emptyEl.style.display = 'none';
-            if (followedList) followedList.style.display = 'none';
-            countEl.textContent = matched.length + ' hoy';
-            countEl.style.display = '';
-
-            matched.sort(function(a, b) {
-                var aLive = a.classList.contains('live') ? 0 : (a.classList.contains('final') ? 2 : 1);
-                var bLive = b.classList.contains('live') ? 0 : (b.classList.contains('final') ? 2 : 1);
-                return aLive - bLive;
-            });
-
-            var insertBefore = upcomingEl || footerEl || null;
-            matched.forEach(function(card) {
-                var clone = card.cloneNode(true);
-                clone.style.borderLeft = '3px solid #f59e0b';
-                var cloneTeams = (clone.dataset.teams || '').split(',');
-                clone.querySelectorAll('.fav-btn').forEach(function(btn, i) {
-                    var t = cloneTeams[i];
-                    if (t) btn.onclick = function(e) { toggleFav(t, btn, e); buildMyTeamsSection(); };
-                });
-                if (insertBefore) body.insertBefore(clone, insertBefore);
-                else body.appendChild(clone);
-            });
-        }
-
-        // Fetch upcoming games from API if we have slugs
-        if (myTeamSlugs.length > 0 && upcomingEl) {
-            footerEl.style.display = 'block';
-            fetch('/api/mis-equipos?teams=' + encodeURIComponent(myTeamSlugs.join(',')))
-            .then(function(r) { return r.json(); })
-            .then(function(data) {
-                if (!data.ok || !data.upcoming || data.upcoming.length === 0) {
-                    upcomingEl.style.display = 'none';
-                    return;
-                }
-                // Show up to 4 upcoming games
-                var html = '<h3>Próximos partidos</h3>';
-                var shown = 0;
-                var days = ['dom','lun','mar','mié','jue','vie','sáb'];
-                var months = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
-                data.upcoming.forEach(function(g) {
-                    if (shown >= 4) return;
-                    var d = new Date(g.date);
-                    var dateStr = days[d.getDay()] + ' ' + d.getDate() + ' ' + months[d.getMonth()];
-                    var h = d.getHours(), m = d.getMinutes();
-                    var timeStr = h + ':' + (m < 10 ? '0' : '') + m;
-                    var url = g.url || '#';
-                    html += '<a class="upcoming-mini" href="' + url + '">';
-                    html += '<span class="um-date">' + dateStr + ' ' + timeStr + '</span>';
-                    html += '<span class="um-teams">' + (g.away_name || '?') + ' vs ' + (g.home_name || '?') + '</span>';
-                    html += '<span class="um-league">' + (g.league_name || '') + '</span>';
-                    html += '</a>';
-                    shown++;
-                });
-                upcomingEl.innerHTML = html;
-                upcomingEl.style.display = '';
-            })
-            .catch(function() { upcomingEl.style.display = 'none'; });
-        } else if (upcomingEl) {
-            upcomingEl.style.display = 'none';
-            if (footerEl && myTeamSlugs.length > 0) footerEl.style.display = 'block';
-            else if (footerEl) footerEl.style.display = 'none';
-        }
+        // Y ya está: toda la salida es un renglón. Antes aquí se clonaban las
+        // tarjetas dentro del recuadro, se pintaba una lista de "Próximos
+        // partidos" con otra llamada a /api/mis-equipos y se rellenaban chips
+        // de equipos seguidos. Todo eso vive ahora en /mis-equipos, que es la
+        // página hecha para ello, y la tira enlaza allí.
+        dvTiraMisEquipos(myTeamSlugs, matched);
     }
 
     // Populate quick-add buttons with popular teams from today's games
