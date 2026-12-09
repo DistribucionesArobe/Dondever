@@ -697,6 +697,24 @@
         }
         .gc-accordion.open { max-height: 500px; }
 
+        /* ── "Transmisión": el distintivo de que hay video aquí mismo ──
+           Vivía DENTRO del acordeón, que arranca con max-height:0. O sea que
+           la única pista de que un partido se puede ver gratis en la propia
+           página estaba invisible hasta que el lector desplegaba la tarjeta,
+           y nadie despliega una tarjeta para ver si hay algo dentro. Movido a
+           la fila de arriba el 09/12/2026.
+
+           Rojo y con el triángulo de reproducir porque compite con el resto
+           de etiquetas de la fila (canal, liga, reloj) y tiene que ganar:
+           es lo único que ofrece ver el partido en vez de decir dónde verlo. */
+        .tx-tag {
+            display: inline-flex; align-items: center; gap: .2rem;
+            background: #c00; color: #fff;
+            font-size: .62rem; font-weight: 800; letter-spacing: .02em;
+            padding: .12rem .4rem; border-radius: 5px;
+            white-space: nowrap; flex-shrink: 0;
+        }
+
         .gc-channels {
             display: flex; align-items: center; flex-wrap: wrap; gap: 0.25rem;
             margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px solid #f3f4f6;

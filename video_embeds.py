@@ -178,30 +178,93 @@ def _equipo_en_titulo(nombre: str, titulo_norm: str) -> bool:
     return all(re.search(r"\b" + re.escape(t) + r"\b", titulo_norm) for t in toks)
 
 
+# Meses en español, enteros y abreviados, para los títulos que escriben la
+# fecha con letras. Sin acentos y en minúsculas porque se compara normalizado.
+_MESES = {
+    "ene": 1, "enero": 1, "feb": 2, "febrero": 2, "mar": 3, "marzo": 3,
+    "abr": 4, "abril": 4, "may": 5, "mayo": 5, "jun": 6, "junio": 6,
+    "jul": 7, "julio": 7, "ago": 8, "agosto": 8,
+    "sep": 9, "sept": 9, "septiembre": 9, "setiembre": 9,
+    "oct": 10, "octubre": 10, "nov": 11, "noviembre": 11,
+    "dic": 12, "diciembre": 12,
+}
+
+
 def _fecha_en_titulo(titulo: str, anio_ref: int) -> str:
     """'... | 24/10/2026 ⚽' → '2026-10-24'. Cadena vacía si no hay fecha.
 
     IVC y varios canales ponen la fecha del partido en el título. Cuando está,
     es mejor dato que `published`, que en un directo programado es la fecha en
     que se creó la transmisión.
+
+    DOS FORMATOS, porque los canales no se ponen de acuerdo:
+
+      numérico, el de IVC   "... | Liga FUTVE | 24/10/2026 ⚽"
+      con letras, el de la  "... | CARDENALES DE LARA VS TIBURONES DE LA
+      LVBP                   GUAIRA | 23 DE NOV DE 2026"
+
+    El segundo se añadió el 09/12/2026 al meter el canal oficial de la LVBP.
+    Sus títulos traen la fecha siempre, pero escrita de cinco maneras
+    distintas: "19 OCTUBRE 2026", "LUNES 9 DE NOV", "23 DE NOV DE 2026".
+
+    Y en béisbol esto no es un detalle. En fútbol dos equipos se cruzan una vez
+    y la ventana de publicación basta para desempatar. En la LVBP juegan series
+    de tres días SEGUIDOS: Caracas vs Magallanes el lunes, el martes y el
+    miércoles. Sin leer la fecha del título, el emparejado por ventana puede
+    poner tranquilamente el vídeo del lunes en la ficha del miércoles, sin dar
+    ningún error. Por eso aquí la fecha del título vale oro.
     """
-    m = re.search(r"\b(\d{1,2})[/\-.](\d{1,2})(?:[/\-.](\d{2,4}))?\b", titulo or "")
-    if not m:
-        return ""
-    d, mes, a = m.group(1), m.group(2), m.group(3)
-    try:
-        dia, mes_i = int(d), int(mes)
-        if not (1 <= dia <= 31 and 1 <= mes_i <= 12):
-            return ""
-        if a is None:
-            anio = anio_ref
-        else:
-            anio = int(a)
-            if anio < 100:
-                anio += 2000
+    t = titulo or ""
+
+    # 1) Numérico: 24/10/2026, 24-10, 24.10.26
+    m = re.search(r"\b(\d{1,2})[/\-.](\d{1,2})(?:[/\-.](\d{2,4}))?\b", t)
+    if m:
+        d, mes, a = m.group(1), m.group(2), m.group(3)
+        try:
+            dia, mes_i = int(d), int(mes)
+            if 1 <= dia <= 31 and 1 <= mes_i <= 12:
+                if a is None:
+                    anio = anio_ref
+                else:
+                    anio = int(a)
+                    if anio < 100:
+                        anio += 2000
+                return f"{anio:04d}-{mes_i:02d}-{dia:02d}"
+        except ValueError:
+            pass
+
+    # 2) Con letras: "23 DE NOV DE 2026", "19 OCTUBRE 2026", "9 DE NOV".
+    #    Los "DE" son opcionales y el año también: sin año manda el del
+    #    partido, igual que en el caso numérico.
+    # finditer y no search, y esto NO es cosmético. El título real
+    #
+    #   "MASTERCARD LVBP TEMPORADA 26-27 | CARDENALES DE LARA VS
+    #    TIBURONES DE LA GUAIRA | 23 DE NOV DE 2026"
+    #
+    # normaliza a "... temporada 26 27 cardenales de lara ...", y ahí la
+    # PRIMERA pareja número+palabra que encuentra el patrón es "27 cardenales".
+    # Con search se devolvía cadena vacía y la fecha buena, que estaba al
+    # final, no se llegaba a mirar. Hay que recorrer todas y quedarse con la
+    # primera cuya palabra sea un mes de verdad.
+    tn = _norm(t)
+    for m in re.finditer(
+        r"\b(\d{1,2})\s+(?:de\s+)?([a-z]{3,10})\.?\s*(?:de\s+)?(\d{4})?\b", tn
+    ):
+        mes_i = _MESES.get(m.group(2))
+        if not mes_i:
+            continue
+        dia = int(m.group(1))
+        if not (1 <= dia <= 31):
+            continue
+        # Sin año manda el del partido, igual que en el caso numérico. Tiene
+        # un punto ciego conocido: un título que diga "30 DIC" emparejado
+        # contra un partido que ya es del 1 de enero daría el año siguiente y
+        # no casaría. No lo arreglo con heurística porque fallar ahí es no
+        # mostrar vídeo, que es el resultado seguro; adivinar el año sería
+        # mostrar el vídeo equivocado.
+        anio = int(m.group(3)) if m.group(3) else anio_ref
         return f"{anio:04d}-{mes_i:02d}-{dia:02d}"
-    except ValueError:
-        return ""
+    return ""
 
 
 def _cargar_canales() -> list[dict]:

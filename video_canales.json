@@ -39,6 +39,14 @@
       "url": "https://www.youtube.com/@TVMAXPANAMAYT",
       "verificado": "2026-10-28",
       "_nota": "Canal del grupo TVN, titular de derechos de la LPF. Transmite partidos completos en directo y gratis. Títulos tipo 'TAURO FC VS PLAZA AMADOR | J-13 | APERTURA 2026 LPF | #FULLTVMAX | #ENVIVO'. OJO: sus titulos NO llevan fecha, a diferencia de los de IVC, asi que el emparejado depende de la ventana de 'published'. Por eso se amplio esa ventana (ver _video_auto). Si un partido no casa, ese es el primer sitio donde mirar. Comprobado el 28/10/2026 leyendo el canal: 218 K suscriptores, J-12 y J-13 completas con 21 K y 72 K vistas."
+    },
+    {
+      "liga": "lvbp",
+      "channel_id": "UCQ8bCihIENEhlDuB93xWFTw",
+      "nombre": "Mastercard LVBP",
+      "url": "https://www.youtube.com/@LVBP_Oficial",
+      "verificado": "2026-12-09",
+      "_nota": "La LIGA, no una cadena: 'Canal oficial de YouTube de la Liga Venezolana de Beisbol Profesional', enlaza a lvbp.com. 81 K suscriptores. Es el titular de los derechos, así que es el riesgo mínimo posible de reclamación. Emite UN juego gratis por semana (casi siempre lunes), completo, 4-5 h, con 400-780 K visualizaciones. Incrustación comprobada el 09/12/2026 sobre G3TWQuDj894 y w0t_UUniGxU: playabilityStatus OK, microformat.embed presente, 249 y 247 países (VE, US, ES, MX, CO y DO dentro). TRES AVISOS. (1) Sus títulos NO dicen 'EN VIVO' y el separador es 'VS' en mayúsculas, pero SÍ traen la fecha, en texto: '19 OCTUBRE 2026', 'LUNES 9 DE NOV', '23 DE NOV DE 2026'. Por eso _fecha_en_titulo aprendió a leer meses en español el 09/12/2026: sin eso, en una serie de tres juegos seguidos entre los mismos equipos el emparejado por ventana pone el vídeo del lunes en la ficha del miércoles. (2) El último juego emitido fue el 23/11/2026: dos semanas sin emitir y nada programado al comprobarlo. No es una fuente garantizada semana a semana. (3) Los partidos completos son una novedad de esta temporada 26-27; de 2021 a 2025 este canal solo subía drafts, ruedas de prensa y e-sports. CUIDADO: hay varias cuentas llamadas 'LVBP' y al menos una, TVsport VENEZUELA (@tvsportvenezuela), retransmite TODOS los juegos con medio millón de visitas. No es titular de nada. Por eso la lista blanca casa por channel_id y nunca por nombre."
     }
   ]
 }
