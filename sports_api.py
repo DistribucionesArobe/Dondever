@@ -2253,6 +2253,21 @@ async def parse_sportsdb_standalone_events(
                             "source": "sportsdb_event",
                         })
 
+        # ¿Lo de arriba dio algo? Si sí, es el canal de ESTE partido según
+        # TheSportsDB. Si no, lo que viene son los canales de la liga entera,
+        # que es una suposición y hay que marcarla.
+        #
+        # FALTABA ESTE CAMPO, y el efecto era el peor posible: este dict no lo
+        # llevaba, y todos los consumidores hacen
+        # `.get("channels_confirmed", True)`, así que lo no marcado se daba por
+        # CONFIRMADO. Medido el 09/12/2026 pidiendo a TheSportsDB los cinco
+        # partidos de la LMP de ese día: strTVStation no venía ni como clave
+        # vacía. Y la portada publicaba en los cinco "TUDN · ESPN MX · GRATIS
+        # Canal 5", idénticos, SIN la marca "probable" que sí llevaban la NHL
+        # y la Liga BetPlay. O sea: afirmábamos el canal, y además que era
+        # gratis, sobre partidos de los que no teníamos ni un dato.
+        channels_confirmed = bool(broadcasts)
+
         # Add league defaults if no specific TV info
         if not broadcasts:
             # Misma puerta única que el otro lector (ver default_mx_channels).
@@ -2306,6 +2321,7 @@ async def parse_sportsdb_standalone_events(
             "away": away,
             "status": status,
             "broadcasts": broadcasts,
+            "channels_confirmed": channels_confirmed,
             "venue": venue,
             "recap": recap,
             "link": "",
@@ -3469,6 +3485,20 @@ async def fetch_sportsdb_next_events(league_id: str) -> list[dict]:
             "date_utc": ev.get("strTimestamp") or ev.get("dateEvent", ""),
             "date": ev.get("strTimestamp") or ev.get("dateEvent", ""),
             "channels": chs or list(_default_chs),
+            # `chs` es lo que TheSportsDB dijo de ESTE partido; _default_chs es
+            # la lista de la liga entera. Lo segundo es una suposición y hay
+            # que decirlo, porque quien lee no distingue entre las dos.
+            #
+            # FALTABA, y el efecto era el peor posible: este dict no llevaba el
+            # campo, y todos los consumidores hacen
+            # `.get("channels_confirmed", True)`. O sea que lo no marcado se
+            # daba por CONFIRMADO. Medido el 09/12/2026 contra la API: para los
+            # cinco partidos de la LMP de ese día, strTVStation no venía
+            # siquiera en la respuesta, y aun así la portada publicaba "TUDN ·
+            # ESPN MX · GRATIS Canal 5" en los cinco, idénticos y sin la marca
+            # "probable" que sí llevaban la NHL y la Liga BetPlay. Afirmábamos
+            # un canal que nadie nos había confirmado, y encima que era gratis.
+            "channels_confirmed": bool(chs),
         })
     # No se cachea una lista vacía. Un `{"events": null}` momentáneo de
     # TheSportsDB se quedaba 30 minutos en caché, y durante esa media hora
