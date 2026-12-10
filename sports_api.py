@@ -679,13 +679,25 @@ DEFAULT_LEAGUE_CHANNELS = {
     # ACB: DAZN al completo; Teledeporte y autonomicas, un partido por jornada
     # en abierto (por eso Teledeporte entra en "Gratis hoy" solo en Espana).
     "liga-endesa": ["DAZN Baloncesto", "Teledeporte", "Movistar Plus+", "Orange TV"],
-    # Liga Femenina Endesa 2026-27. Reparto confirmado por la propia FEB
-    # (feb.es, 11 y 23/09/2026) y recogido por TM Broadcast: Movistar Plus+
-    # lleva la competición completa (~250 partidos, uno exclusivo por
-    # jornada), Teledeporte el partido en abierto de cada jornada, Siroko TV
-    # siete por jornada, y las autonómicas los de su equipo.
-    "liga-femenina": ["Movistar Plus+", "Teledeporte", "Siroko TV",
-                      "TV3", "TVG", "Aragón TV", "IB3", "EITB"],
+    # Liga Femenina Endesa 2026-27. SOLO Movistar Plus+, y es a propósito.
+    #
+    # El reparto confirmado por la FEB (feb.es, 11 y 23/09/2026) es: Movistar
+    # Plus+ lleva la competición COMPLETA (~250 partidos), Teledeporte UNO por
+    # jornada, Siroko TV siete por jornada, y las autonómicas los de SU equipo.
+    #
+    # Aquí estaban los ocho, y eso convertía un reparto de derechos en una
+    # afirmación falsa sobre cada partido. Comprobado el 10/12/2026 contra la
+    # previa oficial de la jornada 11, que la FEB publica con el canal partido
+    # por partido: de los ocho encuentros, UNO llevaba Teledeporte, UNO EITB,
+    # UNO Aragón TV, y TV3, TVG e IB3 no aparecían en ninguno. Uno iba solo
+    # por Movistar+. Nosotros poníamos los ocho canales en los ocho partidos.
+    #
+    # Movistar Plus+ sí se puede afirmar de cualquier partido, porque tiene la
+    # competición entera. El resto depende del encuentro, y esto es una lista
+    # de liga: no sabe de qué encuentro se trata. Quien quiera los demás
+    # tendrá que leer la previa semanal (beta.feb.es publica el canal por
+    # partido en texto, con un día de antelación).
+    "liga-femenina": ["Movistar Plus+"],
     # Primera FEB: RESUELTO el 22/11/2026 contra fuente primaria. El canal es
     # BalONcesto TV (baloncestotv.com, antes canalfeb.tv, que redirige allí).
     # Sus propios Términos dicen que lo presta "Sportway Iberia SL, proveedor
@@ -2090,6 +2102,18 @@ async def parse_sportsdb_standalone_events(
 
     formatted_date = f"{date_str[:4]}-{date_str[4:6]}-{date_str[6:8]}"
 
+    # La LMP publica el canal de CADA partido en su propia API. Se pide aquí,
+    # una vez por día y por fecha, en vez de por partido. Si falla devuelve {}
+    # y más abajo no cambia nada: el partido se queda con la lista de liga y
+    # marcado como probable, que es como estaba.
+    canales_oficiales: dict = {}
+    if league_slug == "lmp":
+        try:
+            from canales_lmp import canales_del_dia, clave_partido as _clave_lmp
+            canales_oficiales = await canales_del_dia(formatted_date)
+        except Exception as e:
+            logger.warning("canales_lmp no disponible: %s", e)
+
     # TheSportsDB indexes by UTC date, but we query by MX date.
     # A 9 PM MX game = 3 AM UTC next day, so we must also check the next
     # UTC day and filter by the event's local dateEvent.
@@ -2253,9 +2277,44 @@ async def parse_sportsdb_standalone_events(
                             "source": "sportsdb_event",
                         })
 
+        # ── El canal que publica la propia liga, cuando lo hay ──
+        #
+        # Va ANTES del default y PISA lo de TheSportsDB a propósito: entre una
+        # lista por liga, un agregador de terceros y el titular de la
+        # competición diciendo quién emite ESE partido, manda el último.
+        #
+        # Y solo puede sumar: si `canales_oficiales` viene vacío —porque la
+        # API falló, tardó, o ese partido no está— esto no se ejecuta y el
+        # flujo sigue igual que antes.
+        if canales_oficiales:
+            _k = _clave_lmp(home_name, away_name)
+            _oficiales = canales_oficiales.get(_k) or []
+            if _oficiales:
+                broadcasts = []
+                seen_channels = set()
+                for _c in _oficiales:
+                    _nombre = _c["name"]
+                    _info = CHANNEL_ALIASES.get(
+                        _normalize_channel(_nombre),
+                        CHANNEL_ALIASES.get(_nombre, {"name": _nombre, "type": "cable"}),
+                    )
+                    _display = _info.get("name", _nombre)
+                    if _display.lower() in seen_channels:
+                        continue
+                    seen_channels.add(_display.lower())
+                    broadcasts.append({
+                        "channel": _display,
+                        "market": "National",
+                        "info": _info,
+                        # Fuente propia, distinta de sportsdb_event: así se
+                        # puede medir cuántos partidos confirma la liga.
+                        "source": "liga_oficial",
+                        "url": _c.get("url", ""),
+                    })
+
         # ¿Lo de arriba dio algo? Si sí, es el canal de ESTE partido según
-        # TheSportsDB. Si no, lo que viene son los canales de la liga entera,
-        # que es una suposición y hay que marcarla.
+        # TheSportsDB o la propia liga. Si no, lo que viene son los canales de
+        # la liga entera, que es una suposición y hay que marcarla.
         #
         # FALTABA ESTE CAMPO, y el efecto era el peor posible: este dict no lo
         # llevaba, y todos los consumidores hacen
