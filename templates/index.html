@@ -295,16 +295,19 @@
           y dos partidos de la semana que viene. Todo eso por delante de los
           partidos de hoy, que es a lo que viene la gente.
 
-          Cuando ninguno juega hoy, ese contenido cabe en un renglón, y su
-          sitio natural es aquí arriba, junto a los deportes favoritos: las
-          dos cosas son lo mismo —lo que el usuario marcó como suyo— y aquí
-          no le quita espacio a los partidos.
+          Ese contenido cabe en un renglón, y su sitio natural es aquí
+          arriba, junto a los deportes favoritos: las dos cosas son lo mismo
+          —lo que el usuario marcó como suyo— y aquí no le quita espacio a
+          los partidos.
 
-          Si SÍ juega alguno, el recuadro de abajo se queda como está: ahí el
-          contenido es un partido de hoy y merece su tarjeta.
+          El 09/12/2026 el recuadro naranja se retiró del todo y esta tira
+          pasó a cubrir los TRES casos: sin equipos seguidos (invitación),
+          con equipos y ninguno jugando (quiénes son y cuándo es el próximo),
+          y con equipos jugando hoy (cuántos y cuál es el primero). Antes
+          sólo servía al caso de en medio.
 
           Lo rellena dvTiraMisEquipos() con lo que ya calcula
-          buildMyTeamsSection(); sin equipos seguidos no se pinta nada.
+          buildMyTeamsSection().
         #}
         <div id="misEquiposTira" style="display:none;text-align:center;font-size:0.72rem;
                     color:#94a3b8;margin:0 0 0.5rem;padding:0 0.5rem;line-height:1.6;"></div>
@@ -2404,6 +2407,58 @@
         };
     }
 
+    // La rama "hoy sí juega alguno de los tuyos".
+    //
+    // Los nombres salen de data-teams, que la plantilla escribe en
+    // MINÚSCULAS (aplica el filtro |lower al nombre del equipo) porque ese
+    // atributo existe para comparar, no para leerse. Pintarlo tal cual daba
+    // "club américa vs cruz azul", el mismo defecto que este mismo día se
+    // arregló en /mis-equipos. Por eso se capitaliza aquí.
+    //
+    // Y OJO: en este comentario no se escribe la expresión Jinja con sus
+    // llaves. Jinja procesa el fichero ENTERO, también lo que hay dentro de
+    // <script>, así que una llave doble dentro de un comentario de
+    // JavaScript se evalúa igual. La primera versión de estas líneas la
+    // llevaba y tumbaba la portada con UndefinedError: 'top_team' is
+    // undefined, fuera del bucle donde esa variable existe.
+    //
+    // Y lleva el "+ equipos": era la única de las tres ramas sin él, así que
+    // justo el usuario con partidos hoy —el más enganchado— se quedaba sin
+    // puerta para añadir más desde la portada.
+    function dvTiraConPartidos(tira, partidos) {
+        var pri = partidos[0];
+        var eq = (pri.dataset.teams || '').split(',');
+        var hora = pri.querySelector('.game-time, .gc-time');
+        var enlace = pri.querySelector('a[href*="/partido/"]');
+        function cap(s) {
+            return (s || '').replace(/\b\w/g, function(c) { return c.toUpperCase(); });
+        }
+        // data-teams es top,bottom (en fútbol el local va arriba), no
+        // away,home. Se pinta en ese mismo orden para que coincida con lo
+        // que el lector ve en la tarjeta.
+        tira.innerHTML =
+            '<span style="color:#fbbf24;">&#9733;</span> ' +
+            '<a href="/mis-equipos" style="color:#fbbf24;font-weight:700;' +
+            'text-decoration:none;">Mis equipos</a> ' +
+            '<span style="opacity:.5;">&middot;</span> ' +
+            '<strong style="color:#e2e8f0;">' + partidos.length + ' hoy</strong>' +
+            (eq.length >= 2
+                ? ' <span style="opacity:.5;">&middot;</span> ' +
+                  '<a href="' + (enlace ? enlace.getAttribute('href') : '/mis-equipos') +
+                  '" style="color:#e2e8f0;font-weight:600;text-decoration:none;">' +
+                  dvEsc(cap(eq[0]) + ' vs ' + cap(eq[1])) + '</a>'
+                : '') +
+            (hora ? ' <span style="opacity:.7;">' + dvEsc(hora.textContent.trim()) + '</span>' : '') +
+            ' <button type="button" id="tiraAgregar" style="background:none;' +
+            'border:1px dashed rgba(255,255,255,.35);color:#cbd5e1;border-radius:14px;' +
+            'padding:.1rem .55rem;font-size:.7rem;font-weight:700;cursor:pointer;' +
+            'white-space:nowrap;">+ equipos</button>' +
+            ' <a href="/mis-equipos" style="color:#10b981;font-weight:700;' +
+            'text-decoration:none;white-space:nowrap;">agenda &rarr;</a>';
+        tira.style.display = '';
+        dvTiraBotonAgregar();
+    }
+
     // ── "Mis equipos" en una línea, arriba con los deportes ──
     //
     // Desde el 09/12/2026 ESTO SUSTITUYE AL RECUADRO NARANJA SIEMPRE, no solo
@@ -2422,6 +2477,28 @@
         var tira = document.getElementById('misEquiposTira');
         if (!tira) return;
 
+        // PRIMERO LOS PARTIDOS DE HOY, y el orden importa.
+        //
+        // La primera versión miraba `slugs` antes que `partidos`, y eso
+        // invitaba a "elegir tus equipos" a gente que ya los tenía elegidos.
+        // El motivo: hay DOS listas de favoritos. `dv_favs` guarda nombres y
+        // la llena la estrella de cada tarjeta; `dv_my_teams` guarda slugs y
+        // la llena el onboarding. buildMyTeamsSection casa partidos con las
+        // dos, pero a la tira solo le pasa `myTeamSlugs`.
+        //
+        // Y las dos listas se desincronizan de verdad: toggleFav solo
+        // escribe en dv_my_teams si TEAM_ALIASES_JS resuelve el nombre, y ese
+        // mapa usa el nombre de POPULAR_TEAMS mientras que la tarjeta trae el
+        // de ESPN. "Chivas Guadalajara" contra "Guadalajara" no casa. En una
+        // revisión del 09/12/2026 se contaron 350 de 606 equipos con ese
+        // desajuste, así que no es un caso raro.
+        //
+        // Si hay partidos que mostrar, se muestran: son la prueba de que el
+        // usuario tiene favoritos, venga la marca de donde venga.
+        if (partidos && partidos.length) {
+            return dvTiraConPartidos(tira, partidos);
+        }
+
         // Sin equipos seguidos: antes aquí se escondía la tira y mandaba el
         // recuadro, que era quien invitaba a seguir equipos. Ya no hay
         // recuadro, así que la invitación tiene que vivir aquí o se pierde
@@ -2436,32 +2513,6 @@
                 'white-space:nowrap;">+ equipos</button>';
             tira.style.display = '';
             dvTiraBotonAgregar();
-            return;
-        }
-
-        // Sí juega alguno hoy: la tira lleva el dato que antes justificaba el
-        // recuadro entero —cuántos y cuál es el primero— y manda a la agenda.
-        if (partidos && partidos.length) {
-            var pri = partidos[0];
-            var eq = (pri.dataset.teams || '').split(',');
-            var hora = pri.querySelector('.game-time, .gc-time');
-            var enlace = pri.querySelector('a[href*="/partido/"]');
-            tira.innerHTML =
-                '<span style="color:#fbbf24;">&#9733;</span> ' +
-                '<a href="/mis-equipos" style="color:#fbbf24;font-weight:700;' +
-                'text-decoration:none;">Mis equipos</a> ' +
-                '<span style="opacity:.5;">&middot;</span> ' +
-                '<strong style="color:#e2e8f0;">' + partidos.length + ' hoy</strong>' +
-                (eq.length >= 2
-                    ? ' <span style="opacity:.5;">&middot;</span> ' +
-                      '<a href="' + (enlace ? enlace.getAttribute('href') : '/mis-equipos') +
-                      '" style="color:#e2e8f0;font-weight:600;text-decoration:none;">' +
-                      dvEsc(eq[0] + ' vs ' + eq[1]) + '</a>'
-                    : '') +
-                (hora ? ' <span style="opacity:.7;">' + dvEsc(hora.textContent.trim()) + '</span>' : '') +
-                ' <a href="/mis-equipos" style="color:#10b981;font-weight:700;' +
-                'text-decoration:none;white-space:nowrap;">agenda &rarr;</a>';
-            tira.style.display = '';
             return;
         }
 
@@ -2581,49 +2632,12 @@
         dvTiraMisEquipos(myTeamSlugs, matched);
     }
 
-    // Populate quick-add buttons with popular teams from today's games
-    (function populateQuickAdd() {
-        var container = document.getElementById('quickAddTeams');
-        if (!container) return;
-        var allTeams = {};
-        document.querySelectorAll('.game-card').forEach(function(card) {
-            var teams = (card.dataset.teams || '').split(',');
-            teams.forEach(function(t) { if (t) allTeams[t] = true; });
-        });
-        // Popular teams to highlight (order matters)
-        var popular = ['Club América','Chivas Guadalajara','Cruz Azul','Pumas UNAM','Tigres UANL',
-                       'Los Angeles Dodgers','New York Yankees','Kansas City Chiefs','Dallas Cowboys',
-                       'Los Angeles Lakers','Real Madrid','FC Barcelona','Inter Miami'];
-        var shown = [];
-        popular.forEach(function(name) {
-            if (allTeams[name] && !favTeams.includes(name) && shown.length < 8) {
-                shown.push(name);
-            }
-        });
-        // Fill remaining from today's games if needed
-        if (shown.length < 6) {
-            Object.keys(allTeams).forEach(function(name) {
-                if (!favTeams.includes(name) && shown.indexOf(name) === -1 && shown.length < 8) {
-                    shown.push(name);
-                }
-            });
-        }
-        shown.forEach(function(name) {
-            var btn = document.createElement('span');
-            btn.className = 'quick-add-btn';
-            btn.textContent = '★ ' + name;
-            btn.onclick = function() {
-                if (!favTeams.includes(name)) {
-                    favTeams.push(name);
-                    localStorage.setItem('dv_favs', JSON.stringify(favTeams));
-                    updateFavPill();
-                    buildMyTeamsSection();
-                    populateQuickAdd();
-                }
-            };
-            container.appendChild(btn);
-        });
-    })();
+    // Aquí vivía populateQuickAdd(), que rellenaba los botones de "añadir
+    // equipo" del recuadro naranja. Ese recuadro se retiró el 09/12/2026 y
+    // con él su contenedor #quickAddTeams, así que la función salía en su
+    // primera línea y no llegaba a ejecutar nada: 42 líneas inalcanzables
+    // que se descargaban en cada carga de la portada. La forma de añadir
+    // equipos ahora es el botón "+ equipos" de la tira (dvTiraBotonAgregar).
 
     buildMyTeamsSection();
 

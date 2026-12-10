@@ -216,24 +216,27 @@ def _fecha_en_titulo(titulo: str, anio_ref: int) -> str:
     """
     t = titulo or ""
 
-    # 1) Numérico: 24/10/2026, 24-10, 24.10.26
-    m = re.search(r"\b(\d{1,2})[/\-.](\d{1,2})(?:[/\-.](\d{2,4}))?\b", t)
-    if m:
-        d, mes, a = m.group(1), m.group(2), m.group(3)
-        try:
-            dia, mes_i = int(d), int(mes)
-            if 1 <= dia <= 31 and 1 <= mes_i <= 12:
-                if a is None:
-                    anio = anio_ref
-                else:
-                    anio = int(a)
-                    if anio < 100:
-                        anio += 2000
-                return f"{anio:04d}-{mes_i:02d}-{dia:02d}"
-        except ValueError:
-            pass
+    # ORDEN: PRIMERO LAS LETRAS, DESPUÉS LOS NÚMEROS. No es indiferente.
+    #
+    # La primera versión de esto (09/12/2026, por la mañana) probaba el
+    # numérico primero, y una revisión del código lo tumbó con dos títulos
+    # perfectamente normales de la LVBP:
+    #
+    #   "LVBP | CARDENALES 5-3 TIBURONES | 23 DE NOV DE 2026"   → 2026-03-05
+    #   "LVBP TEMPORADA 11-12 | CARACAS VS MAGALLANES | 23 NOV" → 2026-12-11
+    #
+    # El marcador "5-3" y la temporada "11-12" parsean como día-mes válidos,
+    # la función devolvía ahí mismo y la fecha buena, que estaba al final, no
+    # se leía nunca. Y el daño no es perder el vídeo: en una serie de la LVBP
+    # —tres juegos seguidos entre los mismos dos equipos— un marcador como
+    # "7-12" en el título del miércoles da 2026-12-07, que es el lunes de esa
+    # misma serie, y entonces el vídeo se incrusta en la ficha equivocada. O
+    # sea, exactamente el fallo que esta función venía a evitar.
+    #
+    # Una fecha con letras es inequívoca: exige el nombre de un mes real. Un
+    # par de números no lo es. Así que mandan las letras.
 
-    # 2) Con letras: "23 DE NOV DE 2026", "19 OCTUBRE 2026", "9 DE NOV".
+    # 1) Con letras: "23 DE NOV DE 2026", "19 OCTUBRE 2026", "9 DE NOV".
     #    Los "DE" son opcionales y el año también: sin año manda el del
     #    partido, igual que en el caso numérico.
     # finditer y no search, y esto NO es cosmético. El título real
@@ -263,6 +266,39 @@ def _fecha_en_titulo(titulo: str, anio_ref: int) -> str:
         # mostrar vídeo, que es el resultado seguro; adivinar el año sería
         # mostrar el vídeo equivocado.
         anio = int(m.group(3)) if m.group(3) else anio_ref
+        return f"{anio:04d}-{mes_i:02d}-{dia:02d}"
+
+    # 2) Numérico: el formato de IVC, "... | Liga FUTVE | 24/10/2026 ⚽".
+    #
+    # Sólo se acepta con BARRA o con AÑO de cuatro cifras. Ésa es la lección
+    # del fallo de arriba: un "5-3" es un marcador y un "11-12" es una
+    # temporada, y los dos parsean como día-mes si no se exige nada más.
+    # Nadie escribe la fecha de un partido como "5-3" a secas, así que no se
+    # pierde ningún caso real; sí se pierde "24-10" sin año, y es un precio
+    # barato por no incrustar el vídeo de otro día.
+    #
+    # Y finditer, no search, por lo mismo que arriba: si la primera
+    # coincidencia no vale, hay que seguir mirando en vez de rendirse.
+    for m in re.finditer(
+        r"\b(\d{1,2})([/.])(\d{1,2})(?:[/.\-](\d{2,4}))?\b"
+        r"|\b(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})\b", t
+    ):
+        if m.group(1):                       # con barra o punto
+            d, mes, a = m.group(1), m.group(3), m.group(4)
+        else:                                # con guion, pero con año entero
+            d, mes, a = m.group(5), m.group(6), m.group(7)
+        try:
+            dia, mes_i = int(d), int(mes)
+        except ValueError:
+            continue
+        if not (1 <= dia <= 31 and 1 <= mes_i <= 12):
+            continue
+        if a is None:
+            anio = anio_ref
+        else:
+            anio = int(a)
+            if anio < 100:
+                anio += 2000
         return f"{anio:04d}-{mes_i:02d}-{dia:02d}"
     return ""
 

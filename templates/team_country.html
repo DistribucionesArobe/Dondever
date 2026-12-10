@@ -365,7 +365,9 @@
             Y se dan dos salidas reales en vez de un "vuelve otro día": el
             calendario del equipo y lo que sí hay hoy en ese país. -#}
         <p style="margin-top:0.4rem;font-size:0.85rem;color:#4b5563;">
-            No hay partidos de {{ team_league or 'su competici&oacute;n' }} programados por ahora:
+            {#- Texto plano, no entidad HTML: Jinja autoescapa y el lector
+                vería literalmente "su competici&oacute;n". -#}
+            No hay partidos de {{ team_league or 'su competición' }} programados por ahora:
             la temporada est&aacute; parada. En cuanto se publique el calendario,
             esta p&aacute;gina vuelve a mostrar el canal y la hora de {{ country_name }}.
         </p>

@@ -292,7 +292,10 @@
                 if (channel) {
                     var probable = g.channels_confirmed === false
                         ? ' <span style="opacity:0.7;">&middot; probable</span>' : '';
-                    html += '<div class="gr-channel">' + channel + probable + '</div>';
+                    // esc() sobre el canal: es lo único de este bloque que se
+                    // quedó sin escapar cuando se escapó todo lo demás, y los
+                    // nombres de canal salen de la API, no de nosotros.
+                    html += '<div class="gr-channel">' + esc(channel) + probable + '</div>';
                 }
                 html += hayUrl ? '</a>' : '</div>';
             });
