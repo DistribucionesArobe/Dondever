@@ -211,13 +211,13 @@
     </style>
 </head>
 <body>
-{{ app_banner() }}
 <header class="header">
     <div class="header-inner">
         <a href="/" class="logo" aria-label="DondeVer.app"><img src="/static/logo-dondever-sm.png" alt="DondeVer.app" width="181" height="32" style="height:32px;width:auto;display:block;"></a>
         <a href="/liga/{{ league_slug }}" class="back">&larr; {{ org_name }}</a>
     </div>
 </header>
+{{ app_banner() }}
 <nav class="breadcrumbs">
     <a href="/">Inicio</a> <span>&rsaquo;</span> <a href="/liga/{{ league_slug }}">{{ org_name }}</a> <span>&rsaquo;</span> <span>{{ ev.short_name }}</span>
 </nav>

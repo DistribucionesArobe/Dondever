@@ -134,7 +134,6 @@
     </style>
 </head>
 <body>
-{{ app_banner() }}
 
 <!-- Header (dark mode toggle only) -->
 <!-- Sticky brand bar (visible on scroll) -->
@@ -166,6 +165,7 @@
         <button class="dm-toggle" id="dm-btn" onclick="toggleDarkMode()" title="Modo oscuro">🌙</button>
     </div>
 </header>
+{{ app_banner() }}
 
 <!-- Hero — ¿Qué deporte quieres ver hoy? -->
 {% set soccer_leagues = ['liga-mx', 'premier-league', 'la-liga', 'serie-a', 'bundesliga', 'ligue-1', 'champions', 'europa-league', 'liga-portugal', 'eredivisie', 'liga-colombia', 'liga-argentina', 'liga-ecuador', 'liga-panama', 'liga-chile', 'liga-peru', 'libertadores', 'sudamericana', 'mls', 'concacaf-cl'] %}
@@ -3451,6 +3451,25 @@ function emailSubscribe(e) {
   if(d && Date.now()-Number(d)<7*86400000) return;
   // Only show on mobile
   if(!/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) return;
+
+  // UNA sola invitacion a instalar por pantalla. Habia tres a la vez en
+  // movil: la barra amarilla de arriba (#dv-appbar, _app_banner.html, en
+  // TODAS las paginas), el boton "Instalar" de la cabecera, y este banner
+  // inferior verde, que solo existe en la portada. Tres peticiones de lo
+  // mismo en una pantalla se leen como spam y restan credibilidad a un
+  // sitio cuyo valor es que el dato esta verificado.
+  //
+  // Manda la barra amarilla: es la medida (26/10/2026) y la que cubre el
+  // 95 % del trafico que entra por /equipo/ y /liga/. Si esta visible,
+  // este banner se calla. Si el usuario la cerro, este puede aparecer:
+  // sigue siendo una sola.
+  var barraArriba=document.getElementById('dv-appbar');
+  if(barraArriba && barraArriba.style.display!=='none') return;
+  // Cerrar una vale por las dos: es la misma peticion, no dos distintas.
+  try{
+    var hastaBarra=parseInt(localStorage.getItem('dv_appbar_off')||'0',10);
+    if(hastaBarra && Date.now()<hastaBarra) return;
+  }catch(e){}
 
   var banner=document.getElementById('pwa-banner');
   var installBtn=document.getElementById('pwa-install-btn');

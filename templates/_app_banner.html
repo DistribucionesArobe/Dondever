@@ -29,8 +29,23 @@
      pantalla de inicio. Llamar a prompt() en iOS no haría nada y el botón
      parecería roto.
 
-  Va encima de .header y FUERA del flujo de anuncios, así que no compite con
-  ningún slot de AdSense ni lo desplaza.
+  5. Va DEBAJO de la cabecera, no encima. Hasta el 10/12/2026 iba encima, y
+     eso dejaba un hueco entre dos bloques de primer nivel —barra y cabecera—
+     justo donde los anuncios automáticos buscan sitio. Resultado en móvil:
+     un anuncio de media pantalla ENTRE la barra y el logo, con la marca
+     empujada fuera de la pantalla. Se intentó por el lado de AdSense y no
+     hay salida: el máximo de anuncios ya está en su mínimo (6 de 6-16), el
+     ancla ya está fijada abajo, y esa posición concreta no aparece como
+     zona excluible en la vista previa.
+
+     Con la barra debajo, el primer elemento de la página es la cabecera y
+     el primer hueco disponible queda POR DEBAJO del logo. El anuncio sigue
+     apareciendo y sigue pagando; lo que no hace es tapar la marca.
+
+     Si algún día se mueve otra vez encima de .header, vuelve el problema.
+
+  La barra sigue fuera del flujo de anuncios: no compite con ningún slot de
+  AdSense ni lo desplaza.
 #}
 {% macro app_banner() %}
 <div id="dv-appbar" style="display:none;background:#fef3c7;border-bottom:1px solid #fcd34d;padding:0.5rem 0.75rem;">

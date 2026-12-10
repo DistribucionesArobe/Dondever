@@ -76,13 +76,13 @@
     </script>
 </head>
 <body>
-{{ app_banner() }}
 <header class="header">
     <div class="header-inner">
         <a href="/" aria-label="DondeVer.app"><img src="/static/logo-dondever-sm.png" alt="DondeVer.app" width="181" height="32" style="height:32px;width:auto;display:block;"></a>
         <a class="lang" href="{{ cfg.es_url }}">Ver en espa&ntilde;ol &rarr;</a>
     </div>
 </header>
+{{ app_banner() }}
 <main class="main">
     <nav class="crumb"><a href="/">Home</a> &rsaquo; Winter baseball &rsaquo; {{ cfg.corto }}</nav>
     <h1>{{ seo_title }}</h1>
