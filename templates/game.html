@@ -717,12 +717,27 @@
            /canal/ y las fichas por pais, pero al reves: alli sobraba arriba,
            aqui faltaba.
 
-           Va DENTRO del `if match_preview` a proposito. Si no hay previa, el
-           siguiente bloque puede estar vacio tambien y este anuncio quedaria
-           pegado al de 'mid'. Ese error ya lo cometi en team.html: mover un
-           bloque sin mirar que pasa cuando el contenido de en medio no
-           existe, y acabaron dos anuncios juntos. #}
-        {% if match_preview %}
+           La condicion original era solo `if match_preview`, por miedo a que
+           sin previa este anuncio quedara pegado al de 'mid'. El miedo era
+           correcto; la condicion, demasiado estrecha.
+
+           AMPLIADA EL 11/12/2026. Medido en produccion ese dia en
+           /partido/yaquis-de-obregon-vs-charros-de-jalisco: un partido de la
+           LMP no trae previa editorial, asi que no se pintaba NINGUN anuncio
+           hasta el de 'mid', al 59 % de la pagina. El visitante normal de
+           esta pagina lee hora y canal y se va: no veia ninguno. Es
+           exactamente el problema que este bloque venia a resolver, sin
+           resolver para todo el beisbol, la LMP, la LVBP y cualquier partido
+           sin previa.
+
+           Lo que de verdad hay que garantizar no es que exista la previa,
+           sino que exista ALGO entre este anuncio y el de 'mid'. Por eso la
+           condicion ahora nombra todas las secciones que van en medio. Si no
+           hay ninguna, no se pinta, que es el comportamiento que se queria.
+
+           Si algun dia se anade una seccion nueva ahi en medio, conviene
+           sumarla a esta lista; y si se quita una, revisarla. #}
+        {% if match_preview or odds or home_form or away_form or left_stats or right_stats %}
         {{ ad('top', max_w=650) }}
         {% endif %}
 
