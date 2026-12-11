@@ -1296,10 +1296,39 @@
         secas es la tira de 130 px—. Se exige al menos un bloque ALTO de por
         medio. Si no lo hay, no hay segundo anuncio: un bloque visible vale
         más que dos pegados que se reparten la impresión. -#}
-    {#- ══ SEGUNDO ANUNCIO: RETIRADO EL 12/11/2026 PARA MEDIR ══
+    {#- ══ SEGUNDO ANUNCIO: REPUESTO EL 11/12/2026 ══
 
-        No se quita por estorbar. Se quita porque los números dicen que ese
-        hueco vale menos vacío que lleno.
+        Se retiró el 12/11/2026 con una hipótesis concreta: que al quitar un
+        bloque nuestro, los anuncios AUTOMÁTICOS de Google ocuparían el hueco,
+        y como rendían tres veces más (39,44 de RPM contra 13,04), saldríamos
+        ganando. El razonamiento era correcto mientras los automáticos
+        existieran.
+
+        El 10/12/2026 apagamos los anuncios in-page automáticos en todo el
+        sitio, porque en móvil se insertaban encima de la cabecera y tapaban
+        la marca. Con eso, la premisa de la retirada se cayó: el hueco que
+        dejamos ya no lo ocupa nadie. Medido en producción ese mismo día, la
+        ficha de equipo —la página más vista del sitio— servía UN solo
+        anuncio en todo el cuerpo.
+
+        El efecto en la cuenta, RPM por vista de página:
+            21 nov – 6 dic (16 días)   47,5
+            10 dic (sin in-page)       23,92   ← la mitad
+
+        Así que vuelve, con la misma condición que tenía: solo si hay
+        contenido debajo que justifique seguir bajando. Sigue siendo el
+        bloque de peor visibilidad del sitio (17-20% Active View), así que
+        esto NO recupera por sí solo lo perdido; es devolver lo que se quitó
+        bajo un supuesto que ya no se cumple.
+
+        SI ALGÚN DÍA SE VUELVEN A ENCENDER los in-page automáticos, esta
+        retirada vuelve a tener sentido y hay que replanteársela.
+
+        El texto original de la medición del 12/11 se conserva abajo porque
+        los números siguen siendo válidos y útiles:
+
+        No se quitó por estorbar. Se quitó porque los números decían que ese
+        hueco valía menos vacío que lleno.
 
         AdSense, por bloque, del 5 al 11 de noviembre de 2026:
 
@@ -1340,14 +1369,12 @@
         Lección del 05/11, que se tomó con un solo día de datos y por eso
         quedó sin demostrar.
 
-        PARA REPONERLO, copia estas tres líneas fuera del comentario tal cual
-        —sin el escape que tenían antes aquí, que habría pintado el texto
-        "ad('bottom')" en la página en vez del anuncio—:
-
-            {% if upcoming_games or recent_results or clasicos_equipo or (stats and stats.all_stats) %}
-            {{ ad('bottom') }}
-            {% endif %}
+        (Las tres líneas que decía reponer son exactamente las que hay
+        inmediatamente debajo de este comentario.)
     -#}
+    {% if upcoming_games or recent_results or clasicos_equipo or (stats and stats.all_stats) %}
+    {{ ad('bottom') }}
+    {% endif %}
 
     {# ══ TABLA DE POSICIONES ══ #}
     {% if league_standings %}
