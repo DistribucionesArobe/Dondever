@@ -1113,6 +1113,33 @@
 </div>
 {% endif %}
 
+{#- ══ SEGUNDO ANUNCIO: SUBIDO AQUÍ EL 11/12/2026 ══
+
+    Estaba al final del todo, pegado al pie, justo antes del footer. Medido
+    ese día en producción sobre /liga/la-liga, posición dentro del cuerpo:
+
+        primer anuncio    12 %
+        segundo anuncio   95 %   ← al borde del pie
+
+    Y en la cuenta ese bloque es el peor del sitio: 17,26 % de Active View
+    sobre 10.202 impresiones en 30 días. Cuatro de cada cinco veces que se
+    pide, nadie llega a verlo; pero la impresión se cuenta igual y arrastra
+    hacia abajo la media de visibilidad de TODA la cuenta, que es uno de los
+    factores con los que Google decide cuánto paga por el resto.
+
+    Sube hasta aquí: después de la tabla, los líderes, los resultados, los
+    próximos partidos y los clásicos, y antes del listado de equipos, la
+    guía "dónde ver" y las preguntas frecuentes. Queda contenido por encima
+    y por debajo, que es la condición para que se vea.
+
+    La condición nombra las secciones que van entre el primer anuncio y
+    éste. Todas son opcionales —una liga parada puede no traer ninguna—, y
+    sin ellas los dos anuncios quedarían pegados. Si se añade una sección
+    nueva ahí en medio, conviene sumarla a la lista. -#}
+{% if standings or league_leaders or power_rankings or nfl_picks or recent_results or (upcoming_games and games) or clasicos_liga %}
+{{ ad('bottom') }}
+{% endif %}
+
 <!-- League Teams -->
 {% if league_teams %}
 <div class="teams-grid">
@@ -1247,7 +1274,9 @@
     </svg>
 </a>
 
-{{ ad('bottom') }}
+{#- Aquí vivía el segundo anuncio, pegado al pie. Se subió el 11/12/2026 a
+    la altura del listado de equipos; el porqué está escrito allí. No se
+    repone aquí: es la posición que daba 17 % de visibilidad. -#}
 
 
 <footer class="footer">
