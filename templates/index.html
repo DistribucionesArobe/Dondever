@@ -3461,8 +3461,12 @@ function emailSubscribe(e) {
   //
   // Manda la barra amarilla: es la medida (26/10/2026) y la que cubre el
   // 95 % del trafico que entra por /equipo/ y /liga/. Si esta visible,
-  // este banner se calla. Si el usuario la cerro, este puede aparecer:
-  // sigue siendo una sola.
+  // este banner se calla.
+  //
+  // Y si el usuario la cerro, este TAMPOCO aparece, durante los 60 dias que
+  // dura el cierre: quien dice que no a la invitacion no deberia recibir la
+  // misma invitacion por abajo tres segundos despues. Eso es lo que hace la
+  // comprobacion de dv_appbar_off, justo debajo.
   var barraArriba=document.getElementById('dv-appbar');
   if(barraArriba && barraArriba.style.display!=='none') return;
   // Cerrar una vale por las dos: es la misma peticion, no dos distintas.

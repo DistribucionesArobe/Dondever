@@ -1372,7 +1372,13 @@
         (Las tres líneas que decía reponer son exactamente las que hay
         inmediatamente debajo de este comentario.)
     -#}
-    {% if upcoming_games or recent_results or clasicos_equipo or (stats and stats.all_stats) %}
+    {#- `clasicos_equipo` sale de la lista el 11/12/2026, tras una revisión.
+        Iba en la condición original, pero es una sola tira de tarjetas. Si
+        fuera lo único presente, entre este anuncio y el de arriba quedarían
+        esa tira y la sección de tienda —y la tienda se auto-oculta por JS
+        cuando el equipo no tiene producto con imagen (ver más abajo), así
+        que el hueco real se queda en la tira. Se pide una sección alta. -#}
+    {% if upcoming_games or recent_results or (stats and stats.all_stats) %}
     {{ ad('bottom') }}
     {% endif %}
 

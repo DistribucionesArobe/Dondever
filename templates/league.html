@@ -1135,8 +1135,15 @@
     La condición nombra las secciones que van entre el primer anuncio y
     éste. Todas son opcionales —una liga parada puede no traer ninguna—, y
     sin ellas los dos anuncios quedarían pegados. Si se añade una sección
-    nueva ahí en medio, conviene sumarla a la lista. -#}
-{% if standings or league_leaders or power_rankings or nfl_picks or recent_results or (upcoming_games and games) or clasicos_liga %}
+    nueva ahí en medio, conviene sumarla a la lista.
+
+    `clasicos_liga` NO está en la lista a propósito, aunque va en ese tramo:
+    es una sola tira de tarjetas, unos 200 caracteres. Si fuera lo único que
+    hay —liga parada, sin tabla ni resultados ni próximos, pero con clásicos
+    configurados— los dos anuncios quedarían separados por una tira de unos
+    130 px, que es el mismo fallo documentado más arriba en team.html. La
+    lista pide una sección ALTA, no cualquier sección. -#}
+{% if standings or league_leaders or power_rankings or nfl_picks or recent_results or (upcoming_games and games) %}
 {{ ad('bottom') }}
 {% endif %}
 

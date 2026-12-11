@@ -744,16 +744,32 @@
              texto visible                              601 caracteres
              el primer anuncio caia al                   66 % de la pagina
 
-           Y ese tramo no es contenido opcional: son la lista de canales, la
-           sede, los botones de compartir y la tabla "Horario por pais", que
-           van siempre. Es decir, este anuncio y el de 'mid' no pueden quedar
-           pegados ni en la pagina mas pobre del sitio. La condicion no
-           protegia de nada y si dejaba sin anuncio a la LMP, la LVBP, la LMB,
-           la LIDOM y cualquier partido sin previa.
+           CORREGIDO EL MISMO DIA, tras una revision. La medicion de arriba se
+           hizo sobre un partido POR EMPEZAR, y se generalizo a todos. Es
+           falso: el boton de calendario, la tira de momios y la tabla
+           "Horario por pais" estan los tres dentro de una condicion que
+           exige estado 'pre'. En un partido EN VIVO o
+           TERMINADO sin previa, entre este anuncio y el de 'mid' solo quedan
+           los botones de compartir: unos 165 caracteres. Dos anuncios
+           pegados, que es justo lo que la condicion original evitaba.
 
-           Si algun dia se mueve 'mid' hacia arriba o se quita la tabla de
-           horarios por pais, hay que volver a mirar esto. #}
+           Asi que la condicion vuelve, pero mirando lo que de verdad separa
+           los bloques:
+
+             · state == 'pre'  → entran calendario, momios y horarios por pais
+             · match_preview   → entra la previa editorial
+             · home_form/away_form → entra la tabla de forma reciente
+
+           Con cualquiera de las tres hay contenido de sobra. Sin ninguna
+           —beisbol en vivo o terminado, sin datos de ESPN— no se pinta, que
+           es el comportamiento correcto.
+
+           Leccion: medir una pagina y generalizar a un tipo de pagina es el
+           mismo error dos veces en un dia. Si se vuelve a tocar esto, hay que
+           mirar los tres estados: 'pre', 'in' y 'post'. #}
+        {% if game.status.state == 'pre' or match_preview or home_form or away_form %}
         {{ ad('top', max_w=650) }}
+        {% endif %}
 
         {% if match_preview %}
         <div class="preview-editorial" style="margin:1.25rem 0;padding:1.25rem;background:linear-gradient(135deg,#0f172a,#1e293b);border-radius:14px;border:1px solid #334155;">
