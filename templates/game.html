@@ -731,15 +731,29 @@
            sin previa.
 
            Lo que de verdad hay que garantizar no es que exista la previa,
-           sino que exista ALGO entre este anuncio y el de 'mid'. Por eso la
-           condicion ahora nombra todas las secciones que van en medio. Si no
-           hay ninguna, no se pinta, que es el comportamiento que se queria.
+           sino que exista ALGO entre este anuncio y el de 'mid'.
 
-           Si algun dia se anade una seccion nueva ahi en medio, conviene
-           sumarla a esta lista; y si se quita una, revisarla. #}
-        {% if match_preview or odds or home_form or away_form or left_stats or right_stats %}
+           SIN CONDICION, desde el 11/12/2026 (segundo intento del mismo dia).
+           El primer intento listo las secciones opcionales —previa, momios,
+           forma, estadisticas— y seguia sin pintar nada en el beisbol, porque
+           un partido de la LMP no tiene ninguna de las cuatro. Medido en
+           produccion en /partido/yaquis-de-obregon-vs-charros-de-jalisco:
+
+             entre la respuesta y el primer anuncio   7.509 bytes
+             de los cuales script                         0
+             texto visible                              601 caracteres
+             el primer anuncio caia al                   66 % de la pagina
+
+           Y ese tramo no es contenido opcional: son la lista de canales, la
+           sede, los botones de compartir y la tabla "Horario por pais", que
+           van siempre. Es decir, este anuncio y el de 'mid' no pueden quedar
+           pegados ni en la pagina mas pobre del sitio. La condicion no
+           protegia de nada y si dejaba sin anuncio a la LMP, la LVBP, la LMB,
+           la LIDOM y cualquier partido sin previa.
+
+           Si algun dia se mueve 'mid' hacia arriba o se quita la tabla de
+           horarios por pais, hay que volver a mirar esto. #}
         {{ ad('top', max_w=650) }}
-        {% endif %}
 
         {% if match_preview %}
         <div class="preview-editorial" style="margin:1.25rem 0;padding:1.25rem;background:linear-gradient(135deg,#0f172a,#1e293b);border-radius:14px;border:1px solid #334155;">
