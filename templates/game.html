@@ -759,15 +759,31 @@
              · state == 'pre'  → entran calendario, momios y horarios por pais
              · match_preview   → entra la previa editorial
              · home_form/away_form → entra la tabla de forma reciente
+             · odds            → los dos bloques de momios de las lineas 865
+                                 y 1427, que NO llevan filtro de estado
+             · home_upcoming/away_upcoming → proximos partidos de cada equipo
+             · left_stats + right_stats    → la comparativa de estadisticas
+             · summary.*       → box score, plantillas, tabla y serie de la
+                                 temporada; es lo que trae un partido
+                                 TERMINADO de MLB o NFL
 
-           Con cualquiera de las tres hay contenido de sobra. Sin ninguna
-           —beisbol en vivo o terminado, sin datos de ESPN— no se pinta, que
-           es el comportamiento correcto.
+           Una segunda revision encontro que la primera version de esta lista
+           —solo estado, previa y forma— dejaba sin anuncio a un partido
+           terminado con box score y momios, que tiene 9 KB de contenido en
+           medio. Era el error anterior del reves: primero se pintaba de mas,
+           luego de menos.
 
-           Leccion: medir una pagina y generalizar a un tipo de pagina es el
-           mismo error dos veces en un dia. Si se vuelve a tocar esto, hay que
-           mirar los tres estados: 'pre', 'in' y 'post'. #}
-        {% if game.status.state == 'pre' or match_preview or home_form or away_form %}
+           Leccion, dos veces el mismo dia: medir UNA pagina y generalizar a
+           un TIPO de pagina no vale. Si se vuelve a tocar esto, hay que
+           recorrer las secciones que hay entre los dos anuncios y mirar los
+           tres estados: 'pre', 'in' y 'post'. #}
+        {% if game.status.state == 'pre'
+              or match_preview or odds
+              or home_form or away_form
+              or home_upcoming or away_upcoming
+              or (left_stats and right_stats)
+              or (summary and (summary.boxscore_players or summary.rosters
+                               or summary.standings or summary.seasonseries)) %}
         {{ ad('top', max_w=650) }}
         {% endif %}
 
