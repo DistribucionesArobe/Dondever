@@ -105,6 +105,10 @@ _CRAWL_DELAY = 30.0
 _candado = asyncio.Lock()
 _ultima_peticion = 0.0
 
+# Ligas cuya parrilla se esta pidiendo en segundo plano ahora mismo. Evita
+# lanzar veinte cargas iguales si llegan veinte visitas con la cache fria.
+_calentando: set = set()
+
 
 # El nombre que publica la liga no siempre es el que entiende un lector, ni el
 # que tenemos en CHANNEL_ALIASES. Se normaliza aquí y no en la plantilla.
@@ -288,7 +292,7 @@ async def _pide(url: str) -> str:
             await asyncio.sleep(espera)
         _ultima_peticion = time.monotonic()
         async with httpx.AsyncClient(
-            timeout=12,
+            timeout=6,
             follow_redirects=True,
             headers={"User-Agent": "DondeVer.app (+https://dondever.app)"},
         ) as cli:
@@ -298,15 +302,31 @@ async def _pide(url: str) -> str:
 
 
 async def canales_de_liga(liga_slug: str) -> list:
-    """Parrilla de la jornada en curso de `liga_slug`.
+    """Parrilla de la jornada en curso de `liga_slug`. NUNCA bloquea.
 
     Devuelve una lista de {"local", "visitante", "canales"}, donde canales es
     [{"channel": "...", "url": None}, ...]. Lista vacía si la liga no es una
-    de las tres, si la web falla, o si el formato cambió. Nunca lanza.
+    de las tres, si todavía no hay nada en caché, si la web falla, o si el
+    formato cambió. Nunca lanza.
 
     Se devuelve lista y no diccionario a propósito: los nombres de los
     equipos no casan literalmente entre nuestra fuente y la suya, así que la
     búsqueda es por tokens (ver busca_canales) y no por clave exacta.
+
+    POR QUÉ NO BLOQUEA, que es lo importante
+    ----------------------------------------
+    La primera versión pedía la página dentro de la petición del usuario. Eso
+    significaba que un visitante podía esperar hasta 12 segundos por el
+    tiempo de espera de laliga.com, y hasta 30 más si el candado del
+    crawl-delay estaba ocupado por otra competición. Render corta mucho antes
+    y devuelve 502: una fuente externa lenta se convertía en una caída del
+    sitio, y además en la página más lenta, no en la menos importante.
+
+    Ahora, si la caché está fría, se devuelve lo que haya —normalmente nada—
+    y se calienta en segundo plano. El primer visitante tras un reinicio ve
+    el partido sin el canal español; el siguiente ya lo ve. Es un precio
+    pequeño comparado con un 502, y sobre todo: el sitio nunca depende de que
+    un tercero conteste a tiempo.
     """
     competicion = COMPETICIONES.get(liga_slug)
     if not competicion:
@@ -315,6 +335,30 @@ async def canales_de_liga(liga_slug: str) -> list:
     if liga_slug in _cache:
         return _cache[liga_slug]
 
+    # Caché fría: se lanza la carga en segundo plano y se contesta ya.
+    if liga_slug not in _calentando:
+        _calentando.add(liga_slug)
+        try:
+            asyncio.create_task(_calienta(liga_slug, competicion))
+        except RuntimeError:
+            # Sin bucle de eventos (un script, una prueba): no se calienta y
+            # tampoco se rompe nada.
+            _calentando.discard(liga_slug)
+    return _ultimo_bueno.get(liga_slug, [])
+
+
+async def _calienta(liga_slug: str, competicion: str) -> None:
+    """Pide la parrilla y la deja en caché. Corre fuera de la petición."""
+    try:
+        await _rellena(liga_slug, competicion)
+    except Exception as e:
+        logger.warning("canales_laliga: fallo calentando %s: %s", liga_slug, e)
+    finally:
+        _calentando.discard(liga_slug)
+
+
+async def _rellena(liga_slug: str, competicion: str) -> list:
+    """La carga de verdad. Separada para poder probarla."""
     try:
         html = await _pide(_URL.format(competicion=competicion))
     except Exception as e:

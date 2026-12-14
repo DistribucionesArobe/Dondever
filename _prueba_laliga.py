@@ -88,6 +88,7 @@ def main():
         fallos.append("una liga que no es suya deberia devolver lista vacia")
 
     fallos += prueba_mezcla()
+    fallos += prueba_no_bloquea()
 
     print("\n".join("MAL " + x for x in fallos) if fallos else "TODO BIEN")
     return 1 if fallos else 0
@@ -154,6 +155,63 @@ def prueba_mezcla():
         fallos.append("el canal oficial no queda marcado como liga_oficial")
     if (bs[0].get("info") or {}).get("country") != "ES":
         fallos.append("el canal oficial no queda marcado como espanol")
+
+    return fallos
+
+
+
+
+def prueba_no_bloquea():
+    """Lo que de verdad importa: que una fuente lenta NUNCA tumbe el sitio."""
+    import asyncio
+    import time as _t
+    fallos = []
+
+    cl._cache.clear()
+    cl._ultimo_bueno.clear()
+    cl._calentando.clear()
+
+    # Se simula una laliga.com que tarda 20 segundos en contestar.
+    original = cl._pide
+
+    async def _lenta(url):
+        await asyncio.sleep(20)
+        return "<html></html>"
+
+    cl._pide = _lenta
+    try:
+        async def correr():
+            t0 = _t.monotonic()
+            r = await cl.canales_de_liga("segunda")
+            return r, _t.monotonic() - t0
+
+        res, tardo = asyncio.run(correr())
+        if tardo > 1.0:
+            fallos.append("la peticion del usuario espero %.1f s a laliga.com"
+                          % tardo)
+        if res != []:
+            fallos.append("con cache fria deberia contestar lista vacia")
+    finally:
+        cl._pide = original
+        cl._cache.clear()
+        cl._ultimo_bueno.clear()
+        cl._calentando.clear()
+
+    # Con algo en el respaldo, se sirve eso en vez de nada
+    cl._ultimo_bueno["segunda"] = [
+        {"local": "Club Deportivo Eldense", "visitante": "FC Andorra",
+         "canales": [{"channel": "LaLiga TV Hypermotion", "url": None}]}
+    ]
+    cl._pide = _lenta
+    try:
+        res = asyncio.run(cl.canales_de_liga("segunda"))
+        if not res:
+            fallos.append("con respaldo guardado deberia servirlo, no vaciar")
+    finally:
+        cl._pide = original
+        cl._cache.clear()
+        cl._ultimo_bueno.clear()
+        cl._calentando.clear()
 
     return fallos
 
