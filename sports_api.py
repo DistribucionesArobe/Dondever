@@ -386,7 +386,12 @@ DEFAULT_LEAGUE_CHANNELS = {
     "premier-league": ["Fox Sports MX", "Max", "TNT Sports"],
     # ES 2026-27 verificado: Movistar y Orange llevan todos los partidos;
     # DAZN y Vodafone, cinco por jornada. No hay emision en abierto.
-    "la-liga": ["SKY", "Movistar Plus+", "Orange TV", "DAZN España", "Vodafone TV"],
+    # "DAZN Espana" fuera el 14/12/2026: no aparece en ninguno de los 10
+    # partidos de la jornada en curso segun laliga.com. El canal espanol de
+    # todos ellos es Movistar LALIGA; Orange y Vodafone lo redistribuyen, asi
+    # que se quedan. SKY es el canal mexicano y tambien se queda, que este
+    # sitio sirve a los dos mercados.
+    "la-liga": ["SKY", "Movistar LaLiga", "Movistar Plus+", "Orange TV", "Vodafone TV"],
     # Segunda (04/11/2026): este diccionario es el que alimenta el bloque
     # "Canales habituales de {liga}" de /liga/, y es DISTINTO de
     # LEAGUE_CHANNELS_BY_COUNTRY, que es el de las fichas equipo×país. Al
@@ -401,7 +406,13 @@ DEFAULT_LEAGUE_CHANNELS = {
     # "se transmite habitualmente por", sin sitio para matizar el alcance.
     # En las fichas de país sí están, porque allí cada canal lleva su campo
     # de alcance al lado.
-    "segunda": ["DAZN España", "Orange TV"],
+    # Corregido el 14/12/2026 contra la fuente oficial. Decia
+    # ["DAZN Espana", "Orange TV"]: DAZN tuvo estos derechos en temporadas
+    # anteriores, esta no. En las jornadas 18 y 19 completas (22 partidos)
+    # laliga.com no menciona DAZN ni una sola vez, y LALIGA TV HYPERMOTION
+    # esta en los 22. Orange Futbol 2 aparece en 5, los autonomicos en 2:
+    # eso es dato POR PARTIDO y lo pone canales_laliga.py, no una lista fija.
+    "segunda": ["LaLiga TV Hypermotion"],
     # Primera Federación (11/11/2026). Fuente PRIMARIA para DAZN: su propia
     # sala de prensa, 3 de julio de 2026, "acuerdo con la Real Federación
     # Española de Fútbol (RFEF) para emitir la Primera Federación durante la
@@ -1673,6 +1684,20 @@ async def parse_espn_events_enriched(
     league_info = ALL_LEAGUES.get(league_slug, {})
     events = []
 
+    # Parrilla oficial de LaLiga para esta competición, UNA sola vez por
+    # llamada. Su robots.txt pide 30 segundos entre peticiones, así que pedir
+    # una por partido estaría fuera de lugar además de ser lentísimo.
+    # Lista vacía si la liga no es suya, si la web falla o si cambió de
+    # formato: en los tres casos no se toca nada más abajo.
+    parrilla_laliga: list = []
+    try:
+        from canales_laliga import COMPETICIONES as _COMP_LALIGA
+        if league_slug in _COMP_LALIGA:
+            from canales_laliga import canales_de_liga
+            parrilla_laliga = await canales_de_liga(league_slug)
+    except Exception as e:
+        logger.warning("canales_laliga no disponible: %s", e)
+
     # Pre-fetch TheSportsDB schedule ONCE per league (cached 4h)
     sportsdb_events = []
     # Transmisiones de TV del día, una sola llamada para todos los partidos del
@@ -1958,6 +1983,35 @@ async def parse_espn_events_enriched(
             ch_type = (b.get("info") or {}).get("type", "cable")
             tier = {"free": 0, "cable": 1}.get(ch_type, 2)
             return (geo, tier)
+        # ── Canal oficial de LaLiga: Primera, Segunda y Liga F ──
+        #
+        # España es el 20 % de las visitas y el 31 % del dinero del sitio, y
+        # lo que busca es "dónde mirar X contra Y" de competiciones pequeñas.
+        # Donde tenemos el canal del partido, el CTR es del 30-40 %; donde no,
+        # cae al 5 % (Search Console, 28 días al 14/12/2026). El canal por
+        # partido ES el producto en ese mercado.
+        #
+        # La liga publica el canal de cada encuentro. Ver canales_laliga.py.
+        #
+        # QUÉ SE HACE, Y POR QUÉ ASÍ:
+        #
+        # Las reglas de la mezcla viven en canales_laliga.aplica(), que es
+        # una función pura y por tanto se puede probar sin levantar la app.
+        if parrilla_laliga:
+            try:
+                from canales_laliga import busca_canales as _busca_laliga
+                from canales_laliga import aplica as _aplica_laliga
+                _oficiales = _busca_laliga(
+                    parrilla_laliga, home["name"], away["name"]
+                )
+                broadcasts, channels_confirmed = _aplica_laliga(
+                    broadcasts, _oficiales, channels_confirmed, CHANNEL_ALIASES
+                )
+            except Exception as e:
+                # Un fallo aquí no puede tumbar la liga entera: el partido se
+                # queda exactamente como estaba.
+                logger.warning("canales_laliga: %s", e)
+
         broadcasts.sort(key=_channel_sort_key)
 
         # Status

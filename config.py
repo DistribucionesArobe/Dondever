@@ -2611,6 +2611,39 @@ CHANNEL_ALIASES = {
     "DAZN España":       {"name": "DAZN España", "country": "ES", "type": "streaming"},
     "DAZN Spain":        {"name": "DAZN España", "country": "ES", "type": "streaming"},
     "DAZN LaLiga":       {"name": "DAZN LaLiga", "country": "ES", "type": "streaming"},
+    # ── Canales que publica la propia LaLiga, anadidos el 14/12/2026 ──
+    #
+    # Salen de laliga.com (ver canales_laliga.py), que da el canal de CADA
+    # partido de Primera, Segunda y Liga F. Ninguno estaba aqui, asi que
+    # llegaban sin pais ni tipo y el sitio no los reconocia como espanoles.
+    #
+    # Los autonomicos llevan type "free" porque lo son: TDT en abierto. Es la
+    # misma marca que Teledeporte, no una clave nueva. En estas ligas el
+    # autonomico es a menudo la unica forma gratuita de ver el partido, y
+    # "gratis hoy" se construye con ese dato.
+    #
+    # "DAZN (en abierto)" tambien va como free, y aqui si es correcto aunque
+    # mas arriba se diga lo contrario para "DAZN Espana": alli se hablaba de
+    # la liga entera, donde solo UN partido por jornada es gratis. Esto viene
+    # de la propia LaLiga y para ESE partido concreto, asi que afirmarlo no
+    # es generalizar.
+    "LaLiga TV Hypermotion": {"name": "LaLiga TV Hypermotion", "country": "ES", "type": "cable"},
+    "LALIGA TV HYPERMOTION": {"name": "LaLiga TV Hypermotion", "country": "ES", "type": "cable"},
+    "LaLiga TV":         {"name": "LaLiga TV", "country": "ES", "type": "cable"},
+    "Orange Fútbol 2":   {"name": "Orange Fútbol 2", "country": "ES", "type": "cable"},
+    "Orange Futbol 2":   {"name": "Orange Fútbol 2", "country": "ES", "type": "cable"},
+    "LaLiga+ Replay":    {"name": "LaLiga+ Replay", "country": "ES", "type": "streaming"},
+    "RTVE Play":         {"name": "RTVE Play", "country": "ES", "type": "free"},
+    "DAZN (en abierto)": {"name": "DAZN (en abierto)", "country": "ES", "type": "free"},
+    # Autonomicos en abierto
+    "TVG":               {"name": "TVG", "country": "ES", "type": "free"},
+    "CRTVG":             {"name": "TVG", "country": "ES", "type": "free"},
+    "Televisión Canaria": {"name": "Televisión Canaria", "country": "ES", "type": "free"},
+    "TV Canaria":        {"name": "Televisión Canaria", "country": "ES", "type": "free"},
+    "3Cat":              {"name": "3Cat", "country": "ES", "type": "free"},
+    "IB3":               {"name": "IB3", "country": "ES", "type": "free"},
+    "EITB":              {"name": "EITB", "country": "ES", "type": "free"},
+    "Aragón TV":         {"name": "Aragón TV", "country": "ES", "type": "free"},
     # Deportes que YA tienen trafico en el sitio, pero cuyos canales espanoles
     # son otros. Un espanol buscando "donde ver la NBA" recibia canales
     # mexicanos. Derechos 2026-27 verificados uno por uno:
