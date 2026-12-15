@@ -1,4 +1,4 @@
-"""Canales de LaLiga, Hypermotion y Liga F, desde la web de la propia liga.
+"""Canales de LaLiga y LaLiga Hypermotion, desde la web de la propia liga.
 
 QUÉ PROBLEMA RESUELVE
 ---------------------
@@ -26,7 +26,9 @@ LA FUENTE
 ---------
     https://www.laliga.com/laliga-easports/resultados      (la-liga)
     https://www.laliga.com/laliga-hypermotion/resultados   (segunda)
-    https://www.laliga.com/futbol-femenino/resultados      (liga-f)
+
+Liga F (futbol-femenino) tiene la misma fuente y funciona, pero todavia NO
+esta enganchada: va por otro camino del codigo. Ver la nota en COMPETICIONES.
 
 Con `?week=N` para una jornada concreta; sin parámetro, la jornada en curso.
 
@@ -83,10 +85,20 @@ logger = logging.getLogger("dondever.laliga")
 
 
 # Las tres competiciones que publica laliga.com, con el slug que usa el sitio.
+# OJO: "liga-f" NO esta aqui, y no es un olvido.
+#
+# Liga F se resuelve con TheSportsDB, no con ESPN, asi que el sitio la
+# procesa en parse_sportsdb_standalone_events y NO en
+# parse_espn_events_enriched, que es donde esta el enganche de este modulo.
+# Ponerla en esta lista no la haria funcionar: solo calentaria una cache que
+# nadie consulta, y haria creer que el canal oficial de Liga F ya se sirve.
+#
+# La fuente SI existe y es buena (laliga.com/futbol-femenino/resultados da
+# tdp, RTVE Play, 3cat y DAZN por partido). Falta enganchar el otro camino,
+# con su propia prueba. Hasta entonces, mejor no prometerlo.
 COMPETICIONES = {
     "la-liga": "laliga-easports",
     "segunda": "laliga-hypermotion",
-    "liga-f": "futbol-femenino",
 }
 
 _URL = "https://www.laliga.com/{competicion}/resultados"
@@ -108,6 +120,12 @@ _ultima_peticion = 0.0
 # Ligas cuya parrilla se esta pidiendo en segundo plano ahora mismo. Evita
 # lanzar veinte cargas iguales si llegan veinte visitas con la cache fria.
 _calentando: set = set()
+
+# asyncio solo guarda una referencia debil a las tareas: sin esto, el
+# recolector puede llevarse una a medias, su `finally` no corre, y el slug se
+# queda en _calentando para siempre -> esa liga no vuelve a calentarse hasta
+# reiniciar el servidor.
+_tareas: set = set()
 
 
 # El nombre que publica la liga no siempre es el que entiende un lector, ni el
@@ -138,18 +156,51 @@ def _norm(s: str) -> str:
     """Minúsculas, sin acentos y sin puntuación, para comparar nombres."""
     s = unicodedata.normalize("NFKD", s or "")
     s = "".join(c for c in s if not unicodedata.combining(c))
-    return re.sub(r"[^a-z0-9 ]+", " ", s.lower()).strip()
+    return " ".join(re.sub(r"[^a-z0-9 ]+", " ", s.lower()).split())
 
 
-# Palabras que no distinguen a un club español de otro: casi todos los
-# nombres oficiales las llevan y solo estorban al emparejar.
+# Palabras que NO distinguen a un club de otro: formas jurídicas, "club de
+# fútbol" y conectores. Solo eso.
+#
+# La primera versión de esta lista metía también "real", "atletico",
+# "athletic", "sociedad" y "racing". Fue un error grave: dejaba
+# "Atlético de Madrid" y "Real Madrid" reducidos los dos a {madrid}, y los
+# dos Racing a {racing}. Con la regla de abajo eso bastaba para emparejarlos,
+# y como el default español se retira, el partido quedaba CONFIRMADO con el
+# canal de otro. Afirmar un canal falso es el peor fallo posible en este
+# sitio, peor que no decir nada.
+#
+# Regla para tocar esta lista: solo entra una palabra si NINGÚN equipo se
+# distingue por ella. "Real" distingue (Real Madrid / Atlético de Madrid),
+# "SAD" no.
 _RUIDO = {
-    "club", "deportivo", "deportiva", "deportivos", "cf", "fc", "sad", "sd",
-    "cd", "ud", "ca", "ce", "rc", "rcd", "ad", "sa", "sl",
-    "real", "atletico", "athletic", "de", "del", "la", "el", "los", "las",
-    "futbol", "football", "balompie", "balonpie", "sociedad", "esportiva",
-    "esports", "unio", "centre", "union", "femenino", "femenina", "fem",
+    "club", "clube", "deportivo", "deportiva", "deportivos",
+    "cf", "fc", "sad", "sd", "cd", "ud", "ca", "ce", "rc", "rcd", "ad",
+    "sa", "sl", "cp", "ud",
+    "de", "del", "la", "el", "los", "las",
+    "futbol", "football", "balompie", "balonpie",
+    "esportiva", "esports", "unio", "centre", "union",
     "d", "r", "s", "y", "e",
+}
+
+# Marcas de filial o de equipo femenino. No identifican al club, pero SÍ
+# distinguen a dos equipos del mismo club, así que tienen que coincidir en
+# los dos lados o en ninguno: "Athletic Club" no es "Athletic Club B".
+#
+# ESPN escribe "Women" y "Femení" donde la liga escribe "Femenino": si solo
+# se contempla una de las tres, los dieciséis equipos de Liga F colisionan
+# entre sí.
+# Palabras que comparten demasiados clubes espanoles como para identificar a
+# uno por si solas. No son ruido —"Real Madrid" no es "Atletico de Madrid"—
+# pero tampoco bastan para emparejar por subconjunto.
+_DEBILES = {
+    "real", "racing", "madrid", "union", "sporting", "atletico", "athletic",
+    "basket", "baloncesto", "futbol",
+}
+
+_FILIAL = {
+    "b", "ii", "c", "fortuna", "promesas", "juvenil", "castilla", "atletic",
+    "femenino", "femenina", "femeni", "femenines", "fem", "women", "womens",
 }
 
 
@@ -158,46 +209,57 @@ def _tokens(nombre: str) -> set:
     return {p for p in _norm(nombre).split() if p and p not in _RUIDO}
 
 
-def _nucleo(nombre: str) -> str:
-    """La palabra que de verdad identifica al equipo.
-
-    "Unión Deportiva Almería SAD"                -> "almeria"
-    "Centre d' Esports Sabadell Fútbol Club SAD" -> "sabadell"
-    "FC Andorra"                                 -> "andorra"
-
-    Se usa la palabra más larga que no sea ruido, no la primera: los nombres
-    oficiales españoles empiezan casi todos por Club/Real/Unión Deportiva, y
-    emparejar por la primera palabra —como hace canales_lmp con los equipos
-    mexicanos, que se llaman Naranjeros o Tomateros— aquí fallaría en casi
-    todos.
-    """
-    palabras = _tokens(nombre)
-    if not palabras:
-        palabras = set(_norm(nombre).split())
-    return max(palabras, key=len) if palabras else ""
-
-
 def _casa(nuestro: str, suyo: str) -> bool:
     """¿Son el mismo equipo?
 
-    El sitio usa nombres cortos, de ESPN ("Eldense", "FC Andorra"), y la liga
-    publica los oficiales largos ("Club Deportivo Eldense SAD"). Por eso no
-    sirve comparar claves iguales: lo que se mira es si la palabra que
-    identifica a NUESTRO equipo aparece entre las del suyo, o al revés para
-    los casos en que el corto sea el de la liga.
+    El sitio usa nombres cortos, de ESPN ("Eldense", "Sporting Gijón"), y la
+    liga publica los oficiales largos ("Club Deportivo Eldense", "Real
+    Sporting de Gijón SAD"). No sirve comparar cadenas iguales.
 
-    Ante la duda, mejor no emparejar: un partido sin emparejar se queda como
-    estaba, y eso siempre es preferible a atribuirle el canal de otro.
+    Dos condiciones, y las dos hacen falta:
+
+      1. Las marcas de filial coinciden exactamente. "Athletic Club" no es
+         "Athletic Club B", aunque compartan "athletic".
+
+      2. Los tokens identificativos de uno están TODOS dentro de los del
+         otro. Subconjunto, no intersección: "Atlético de Madrid"
+         ({atletico, madrid}) y "Real Madrid" ({real, madrid}) comparten
+         "madrid" pero ninguno contiene al otro, así que no casan. Con la
+         regla anterior —bastaba un token común— sí casaban, y el sitio
+         afirmaba el canal del otro partido.
+
+    Ante la duda, no emparejar: el partido se queda como estaba, y eso
+    siempre es preferible a atribuirle el canal de otro.
     """
     a, b = _tokens(nuestro), _tokens(suyo)
+    # Nombres que son todo ruido ("Athletic Club", "Real Sociedad",
+    # "Deportivo"): se cae al nombre entero en vez de quedarse sin tokens,
+    # que es lo que hacía que esos equipos no emparejaran nunca.
+    if not a:
+        a = set(_norm(nuestro).split())
+    if not b:
+        b = set(_norm(suyo).split())
     if not a or not b:
         return False
-    return bool(a & b)
 
+    if (a & _FILIAL) != (b & _FILIAL):
+        return False
 
-def clave_partido(local: str, visitante: str) -> str:
-    """Clave legible de un partido. Solo para depurar y para los registros."""
-    return "%s|%s" % (_nucleo(local), _nucleo(visitante))
+    fuertes_a, fuertes_b = a - _FILIAL, b - _FILIAL
+    if not fuertes_a or not fuertes_b:
+        return False
+    if not (fuertes_a <= fuertes_b or fuertes_b <= fuertes_a):
+        return False
+
+    # Un nombre que solo aporta palabras compartidas por muchos clubes no
+    # puede emparejar por subconjunto. "Real Unión" se queda en {real}, que
+    # es subconjunto de {real, oviedo}: sin esta regla, Real Unión casaba con
+    # Real Oviedo. Si los dos conjuntos son IGUALES sí vale, porque entonces
+    # no se está infiriendo nada.
+    menor = fuertes_a if len(fuertes_a) <= len(fuertes_b) else fuertes_b
+    if fuertes_a != fuertes_b and menor <= _DEBILES:
+        return False
+    return True
 
 
 def aplica(broadcasts: list, oficiales: list, confirmado: bool,
@@ -239,10 +301,26 @@ def aplica(broadcasts: list, oficiales: list, confirmado: bool,
     for c in oficiales:
         if _norm(c["channel"]) in ya:
             continue
+        # El alias se busca por el nombre exacto y, si falla, sin distinguir
+        # mayúsculas: laliga.com escribe "tdp", "3cat" y
+        # "LALIGA TV HYPERMOTION" con criterios distintos.
+        #
+        # Y si aun así no está, se inventa uno MÍNIMO con país ES. Sin eso el
+        # canal llega con info={} y ningún consumidor lo reconoce como
+        # español: se ordena como si fuera global y no sale en las vistas por
+        # país. El país lo sabemos con certeza, porque la fuente es la liga
+        # española hablando de su propia competición.
+        info = alias.get(c["channel"])
+        if info is None:
+            minus = {k.lower(): v for k, v in alias.items()}
+            info = minus.get(c["channel"].lower())
+        if info is None:
+            info = {"name": c["channel"], "country": "ES", "type": "cable"}
         salida.append({
             "channel": c["channel"],
             "market": "ES",
-            "info": alias.get(c["channel"], {}),
+            "info": info,
+            "url": None,
             "is_us_regional": False,
             "source": "liga_oficial",
         })
@@ -254,14 +332,26 @@ def aplica(broadcasts: list, oficiales: list, confirmado: bool,
 def busca_canales(parrilla: list, local: str, visitante: str) -> list:
     """Canales de ESTE partido dentro de la parrilla de la jornada.
 
-    Devuelve [] si no hay una coincidencia clara. Se exige que casen los DOS
-    equipos y en el mismo orden: si solo casa uno, podría ser otro partido
-    del mismo equipo en otra jornada.
+    Devuelve [] si no hay UNA coincidencia y solo una. Se exige:
+
+      · que casen los dos equipos, y en el mismo orden (local con local): si
+        solo casa uno, podría ser otro partido del mismo equipo;
+      · que no haya dos entradas candidatas. Si la parrilla ofrece dos, el
+        emparejamiento es ambiguo y no se puede afirmar ninguna. Preferimos
+        quedarnos sin canal a poner el del partido de al lado.
     """
-    for p in parrilla or []:
-        if _casa(local, p["local"]) and _casa(visitante, p["visitante"]):
-            return p["canales"]
-    return []
+    candidatas = [
+        p for p in (parrilla or [])
+        if _casa(local, p["local"]) and _casa(visitante, p["visitante"])
+    ]
+    if len(candidatas) != 1:
+        if len(candidatas) > 1:
+            logger.warning(
+                "canales_laliga: %s vs %s casa con %d partidos; no se asigna",
+                local, visitante, len(candidatas),
+            )
+        return []
+    return candidatas[0]["canales"]
 
 
 def _extrae_next_data(html: str) -> dict:
@@ -339,7 +429,9 @@ async def canales_de_liga(liga_slug: str) -> list:
     if liga_slug not in _calentando:
         _calentando.add(liga_slug)
         try:
-            asyncio.create_task(_calienta(liga_slug, competicion))
+            _t = asyncio.create_task(_calienta(liga_slug, competicion))
+            _tareas.add(_t)
+            _t.add_done_callback(_tareas.discard)
         except RuntimeError:
             # Sin bucle de eventos (un script, una prueba): no se calienta y
             # tampoco se rompe nada.
@@ -362,8 +454,12 @@ async def _rellena(liga_slug: str, competicion: str) -> list:
     try:
         html = await _pide(_URL.format(competicion=competicion))
     except Exception as e:
+        # Tambien se cachea el fallo, por el mismo motivo: si no, cada visita
+        # reintenta contra una web que ya sabemos que no contesta.
         logger.warning("laliga.com no responde para %s: %s", liga_slug, e)
-        return _ultimo_bueno.get(liga_slug, [])
+        respaldo = _ultimo_bueno.get(liga_slug, [])
+        _cache[liga_slug] = respaldo
+        return respaldo
 
     datos = _extrae_next_data(html)
     partidos = (
@@ -374,11 +470,18 @@ async def _rellena(liga_slug: str, competicion: str) -> list:
     if not isinstance(partidos, list) or not partidos:
         # Formato cambiado o jornada vacía: se avisa una vez y se deja todo
         # como estaba. Es exactamente el caso en que NO hay que inventar.
+        # Se cachea también aquí. Esta rama cubre la jornada sin publicar y
+        # el cambio de formato, que son situaciones que duran horas o días:
+        # sin cachearlas, cada visita vuelve a pedir la página. Era el camino
+        # que más tráfico generaba contra laliga.com y el que se me escapó al
+        # añadir la caché negativa, porque sale antes del final de la función.
         logger.warning(
             "laliga.com: no encuentro matches[] en %s; ¿cambió el formato?",
             liga_slug,
         )
-        return _ultimo_bueno.get(liga_slug, [])
+        respaldo = _ultimo_bueno.get(liga_slug, [])
+        _cache[liga_slug] = respaldo
+        return respaldo
 
     salida: list = []
     for p in partidos:
@@ -404,7 +507,16 @@ async def _rellena(liga_slug: str, competicion: str) -> list:
             # Un partido con el JSON raro no puede tirar los otros diez.
             continue
 
+    # Se cachea SIEMPRE, tambien el resultado vacio. La version anterior solo
+    # guardaba si habia algo, asi que una jornada sin canales todavia
+    # publicados —lo normal entre jornadas— dejaba la cache fria y cada
+    # visita lanzaba otra peticion: unas 2.880 al dia por competicion con el
+    # crawl-delay de 30 s. La forma mas rapida de que laliga.com bloquee la
+    # IP de Render.
+    #
+    # _ultimo_bueno, en cambio, solo se pisa cuando hay datos: es el respaldo
+    # para cuando la web falla, y un vacio no debe borrar lo que ya sabiamos.
+    _cache[liga_slug] = salida
     if salida:
-        _cache[liga_slug] = salida
         _ultimo_bueno[liga_slug] = salida
     return salida

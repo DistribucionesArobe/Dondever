@@ -89,6 +89,11 @@ def main():
 
     fallos += prueba_mezcla()
     fallos += prueba_no_bloquea()
+    fallos += prueba_emparejamiento_estricto()
+    fallos += prueba_cache_negativa()
+    fallos += prueba_calienta_de_verdad()
+    fallos += prueba_confirmado_no_se_regala()
+    fallos += prueba_liga_f_no_se_promete()
 
     print("\n".join("MAL " + x for x in fallos) if fallos else "TODO BIEN")
     return 1 if fallos else 0
@@ -213,6 +218,189 @@ def prueba_no_bloquea():
         cl._ultimo_bueno.clear()
         cl._calentando.clear()
 
+    return fallos
+
+
+
+
+# ══════════════════════════════════════════════════════════════════════
+# Casos que encontro la revision del 15/12/2026. Todos reproducidos con
+# nombres oficiales reales. La version anterior de _casa() emparejaba los
+# cinco primeros, y como el default espanol se retira, el partido quedaba
+# CONFIRMADO con el canal de otro.
+# ══════════════════════════════════════════════════════════════════════
+
+# LIMITACION CONOCIDA Y DELIBERADA.
+#
+# A estos equipos NO se les pone el canal oficial, y es lo correcto:
+#
+#   "Deportivo"   — asi se llama el Depor en nuestro lado. "deportivo" lo
+#                   lleva medio futbol espanol en el nombre oficial, asi que
+#                   emparejarlo por esa palabra casaria con cualquiera.
+#   "Real Union"  — se queda en {real}, compartido por Madrid, Sociedad,
+#                   Oviedo, Valladolid, Betis, Zaragoza...
+#
+# Se quedan con el canal por defecto y marcados como probables. Es peor que
+# tener el dato, y muchisimo mejor que ponerles el canal de otro partido.
+SIN_CANAL_OFICIAL = [
+    ("Deportivo", "Real Club Deportivo de La Coruña SAD"),
+    ("Real Unión", "Real Oviedo SAD"),
+]
+
+NO_SON_EL_MISMO = [
+    ("Atlético de Madrid", "Real Madrid CF", "derbi: solo comparten 'madrid'"),
+    ("Real Madrid", "Atlético de Madrid", "lo mismo, al reves"),
+    ("Racing de Santander", "Racing Club de Ferrol SAD", "los dos Racing"),
+    ("Real Sociedad B", "Athletic Club B", "dos filiales, solo comparten la B"),
+    ("Athletic Club", "Athletic Club B", "el primer equipo no es el filial"),
+    ("Real Madrid", "Real Sociedad", "solo comparten 'real'"),
+    ("Barcelona", "Espanyol", "nada que ver"),
+    ("Athletic Club Women", "Eibar Women", "Liga F: solo comparten 'women'"),
+    ("Real Madrid Femenino", "Atlético Madrid Femenino", "Liga F: 'madrid'"),
+]
+
+SI_SON_EL_MISMO = [
+    ("Eldense", "Club Deportivo Eldense", "corto contra oficial largo"),
+    ("Las Palmas", "Unión Deportiva Las Palmas SAD", "con forma juridica"),
+    ("Sporting Gijón", "Real Sporting de Gijón SAD", "subconjunto"),
+    ("Mallorca", "Real Club Deportivo Mallorca SAD", "subconjunto"),
+    ("Real Sociedad B", "R. Sociedad B", "filial contra filial"),
+    ("Celta Fortuna", "RC Celta Fortuna", "filial con nombre propio"),
+    ("Sabadell", "Centre d’ Esports Sabadell Fútbol Club SAD", "catalan"),
+    # Equipos cuyo nombre es TODO ruido: antes se quedaban sin tokens y no
+    # emparejaban nunca, ni como local ni como visitante.
+    ("Real Sociedad", "Real Sociedad de Fútbol SAD", "nombre todo ruido"),
+    ("Athletic Club", "Athletic Club", "nombre todo ruido, identico"),
+]
+
+
+def prueba_emparejamiento_estricto():
+    fallos = []
+    for a, b, porque in NO_SON_EL_MISMO:
+        if cl._casa(a, b):
+            fallos.append("FALSO POSITIVO (%s): '%s' == '%s'" % (porque, a, b))
+    for a, b, porque in SI_SON_EL_MISMO:
+        if not cl._casa(a, b):
+            fallos.append("NO empareja y deberia (%s): '%s' vs '%s'"
+                          % (porque, a, b))
+
+    for a, b in SIN_CANAL_OFICIAL:
+        if cl._casa(a, b):
+            fallos.append("'%s' no deberia emparejar con '%s': esta "
+                          "documentado como limitacion" % (a, b))
+
+    # Ambiguedad: si la parrilla ofrece dos candidatas, no se elige ninguna
+    doble = [
+        {"local": "Real Madrid CF", "visitante": "Girona Fútbol Club SAD",
+         "canales": [{"channel": "A", "url": None}]},
+        {"local": "Real Madrid CF", "visitante": "Girona FC",
+         "canales": [{"channel": "B", "url": None}]},
+    ]
+    if cl.busca_canales(doble, "Real Madrid", "Girona"):
+        fallos.append("con dos candidatas deberia no asignar ninguna")
+    return fallos
+
+
+def prueba_cache_negativa():
+    """Una jornada sin canales no puede provocar una peticion por visita."""
+    import asyncio
+    fallos = []
+    cl._cache.clear(); cl._ultimo_bueno.clear(); cl._calentando.clear()
+    cuenta = {"n": 0}
+    original = cl._pide
+
+    async def vacia(url):
+        cuenta["n"] += 1
+        return '<script id="__NEXT_DATA__">{"props":{"pageProps":{"matches":[]}}}</script>'
+
+    cl._pide = vacia
+    try:
+        async def cinco_visitas():
+            # Por el camino real: canales_de_liga consulta la cache; la
+            # primera visita lanza el calentado y las otras cuatro no deben
+            # lanzar nada.
+            for _ in range(5):
+                await cl.canales_de_liga("segunda")
+                await asyncio.sleep(0.15)
+        asyncio.run(cinco_visitas())
+        if cuenta["n"] != 1:
+            fallos.append("jornada vacia: %d peticiones a laliga.com, esperaba 1"
+                          % cuenta["n"])
+    finally:
+        cl._pide = original
+        cl._cache.clear(); cl._ultimo_bueno.clear(); cl._calentando.clear()
+    return fallos
+
+
+def prueba_calienta_de_verdad():
+    """La tarea de fondo tiene que llegar a llenar la cache.
+
+    La version anterior de esta prueba usaba asyncio.run, que cierra el bucle
+    y cancela la tarea antes de que de un paso: demostraba que la funcion
+    retorna rapido, que era lo facil, y no que el calentado funcione.
+    """
+    import asyncio
+    fallos = []
+    cl._cache.clear(); cl._ultimo_bueno.clear(); cl._calentando.clear()
+    original = cl._pide
+    html = ('<script id="__NEXT_DATA__">{"props":{"pageProps":{"matches":['
+            '{"home_team":{"name":"Club Deportivo Eldense"},'
+            '"away_team":{"name":"FC Andorra"},'
+            '"channels":[{"id":68,"name":"LALIGA TV HYPERMOTION"}]}]}}}</script>')
+
+    async def ok(url):
+        await asyncio.sleep(0.05)
+        return html
+
+    cl._pide = ok
+    try:
+        async def correr():
+            primera = await cl.canales_de_liga("segunda")
+            await asyncio.sleep(0.4)          # se deja correr la tarea
+            segunda = await cl.canales_de_liga("segunda")
+            return primera, segunda
+        primera, segunda = asyncio.run(correr())
+        if primera != []:
+            fallos.append("la primera visita no deberia esperar a la fuente")
+        if not segunda:
+            fallos.append("la cache no se calento en segundo plano")
+        elif segunda[0]["canales"][0]["channel"] != "LaLiga TV Hypermotion":
+            fallos.append("el nombre no se normalizo al guardar: %s"
+                          % segunda[0]["canales"][0]["channel"])
+        if cl._calentando:
+            fallos.append("quedo un slug pegado en _calentando: %s"
+                          % cl._calentando)
+    finally:
+        cl._pide = original
+        cl._cache.clear(); cl._ultimo_bueno.clear(); cl._calentando.clear()
+    return fallos
+
+
+def prueba_confirmado_no_se_regala():
+    """La regla 3 solo puede fallar en una direccion: poniendo True de mas."""
+    fallos = []
+    ofi = [{"channel": "Orange Fútbol 2", "url": None}]
+    # Se parte de False, que es lo unico que permite detectar el fallo
+    _, conf = cl.aplica([_b("SKY", "MX", "league_default")], ofi, False, ALIAS)
+    if conf is not False:
+        fallos.append("con un default mexicano dentro no puede confirmarse")
+    _, conf = cl.aplica([_b("TUDN", "MX", "rights_estimate")], ofi, False, ALIAS)
+    if conf is not False:
+        fallos.append("rights_estimate tambien impide confirmar")
+    # Canal oficial desconocido: debe llegar marcado como espanol igualmente
+    bs, _ = cl.aplica([], [{"channel": "Canal Raro TV", "url": None}], False, {})
+    if (bs[0].get("info") or {}).get("country") != "ES":
+        fallos.append("un canal oficial sin alias debe quedar como espanol")
+    return fallos
+
+
+def prueba_liga_f_no_se_promete():
+    """Liga F no esta enganchada: no debe anunciarse como si lo estuviera."""
+    fallos = []
+    if "liga-f" in cl.COMPETICIONES:
+        fallos.append("liga-f sigue en COMPETICIONES pero su liga no pasa "
+                      "por parse_espn_events_enriched: calentaria una cache "
+                      "que nadie consulta")
     return fallos
 
 
