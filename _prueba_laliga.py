@@ -50,11 +50,23 @@ NUESTROS = [
 
 # Casos que NO deben emparejar nunca. Un falso positivo aqui significa
 # atribuirle a un partido el canal de otro, que es peor que no decir nada.
+# Desde el 16/12/2026 el orden de local y visitante NO tiene que coincidir.
+#
+# ESPN y LaLiga discrepan a veces sobre quien juega en casa: el caso real fue
+# "Granada vs Castellon" contra "CD Castellon vs Granada CF", el mismo
+# partido. Como la parrilla es UNA jornada y el partido de vuelta cae meses
+# despues, A-B y B-A solo pueden ser el mismo encuentro.
+#
+# Estos dos casos estaban en la lista de falsos positivos bajo la regla
+# anterior. Ya no lo son: son el mismo partido visto al reves.
+MISMO_PARTIDO_INVERTIDO = [
+    ("Albacete", "Almería", "LALIGA TV HYPERMOTION"),
+    ("Celta Fortuna", "Las Palmas", "CRTVG"),
+]
+
 FALSOS = [
-    ("Albacete", "Almería", None, "local y visitante cambiados"),
     ("Real Madrid", "Barcelona", None, "equipos que no juegan esta jornada"),
     ("Granada", "Sabadell", None, "dos equipos reales que no se enfrentan"),
-    ("Celta Fortuna", "Las Palmas", None, "el filial como local, al reves"),
     ("Granada", "Real Sociedad B", None, "la B sola no puede emparejar"),
 ]
 
@@ -94,6 +106,7 @@ def main():
     fallos += prueba_calienta_de_verdad()
     fallos += prueba_confirmado_no_se_regala()
     fallos += prueba_liga_f_no_se_promete()
+    fallos += prueba_orden_invertido()
 
     print("\n".join("MAL " + x for x in fallos) if fallos else "TODO BIEN")
     return 1 if fallos else 0
@@ -284,6 +297,15 @@ def prueba_emparejamiento_estricto():
             fallos.append("NO empareja y deberia (%s): '%s' vs '%s'"
                           % (porque, a, b))
 
+    for local, visita, esperado in MISMO_PARTIDO_INVERTIDO:
+        canales = cl.busca_canales(PARRILLA, local, visita)
+        if not canales:
+            fallos.append("%s vs %s es el mismo partido invertido y no empareja"
+                          % (local, visita))
+        elif canales[0]["channel"] != esperado:
+            fallos.append("%s vs %s invertido -> %s, esperaba %s"
+                          % (local, visita, canales[0]["channel"], esperado))
+
     for a, b in SIN_CANAL_OFICIAL:
         if cl._casa(a, b):
             fallos.append("'%s' no deberia emparejar con '%s': esta "
@@ -401,6 +423,50 @@ def prueba_liga_f_no_se_promete():
         fallos.append("liga-f sigue en COMPETICIONES pero su liga no pasa "
                       "por parse_espn_events_enriched: calentaria una cache "
                       "que nadie consulta")
+    return fallos
+
+
+
+
+def prueba_orden_invertido():
+    """ESPN y LaLiga no siempre coinciden en quien es local.
+
+    Caso real del 16/12/2026: nuestra fuente decia "Granada vs Castellon" y
+    la liga "CD Castellon vs Granada CF", el mismo partido de la jornada 19.
+    """
+    fallos = []
+    parrilla = [
+        {"local": "CD Castellón", "visitante": "Granada Club de Fútbol SAD",
+         "canales": [{"channel": "Orange Fútbol 2", "url": None}]},
+        {"local": "Club Deportivo Eldense", "visitante": "FC Andorra",
+         "canales": [{"channel": "LALIGA TV HYPERMOTION", "url": None}]},
+    ]
+
+    # Al derecho sigue funcionando
+    r = cl.busca_canales(parrilla, "Castellón", "Granada")
+    if not r or r[0]["channel"] != "Orange Fútbol 2":
+        fallos.append("el orden normal dejo de funcionar")
+
+    # Y al reves tambien, que es lo que faltaba
+    r = cl.busca_canales(parrilla, "Granada", "Castellón")
+    if not r or r[0]["channel"] != "Orange Fútbol 2":
+        fallos.append("invertido no empareja: es el caso de Granada-Castellon")
+
+    # Pero NO puede emparejar con un partido que no es
+    if cl.busca_canales(parrilla, "Granada", "FC Andorra"):
+        fallos.append("empareja equipos de dos partidos distintos")
+    if cl.busca_canales(parrilla, "Real Madrid", "Barcelona"):
+        fallos.append("empareja un partido que no esta en la parrilla")
+
+    # Si el invertido tuviera dos candidatas, tampoco se asigna
+    ambigua = [
+        {"local": "Girona Fútbol Club SAD", "visitante": "Burgos CF",
+         "canales": [{"channel": "A", "url": None}]},
+        {"local": "Girona FC", "visitante": "Burgos Club de Fútbol",
+         "canales": [{"channel": "B", "url": None}]},
+    ]
+    if cl.busca_canales(ambigua, "Burgos", "Girona"):
+        fallos.append("con dos candidatas invertidas deberia no asignar")
     return fallos
 
 

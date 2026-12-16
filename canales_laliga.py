@@ -344,6 +344,30 @@ def busca_canales(parrilla: list, local: str, visitante: str) -> list:
         p for p in (parrilla or [])
         if _casa(local, p["local"]) and _casa(visitante, p["visitante"])
     ]
+
+    # Si no casa en ese orden, se prueba al revés.
+    #
+    # Comprobado en producción el 16/12/2026: nuestra fuente decía "Granada vs
+    # Castellón" y la liga "CD Castellón vs Granada CF" para el mismo partido
+    # de la jornada 19. ESPN y LaLiga no siempre coinciden en quién es local,
+    # y por ese desacuerdo se perdía el canal.
+    #
+    # Es seguro porque la parrilla es UNA jornada: un equipo juega una vez, y
+    # el partido de vuelta cae meses después, en otra jornada. Así que si
+    # A-B no casa pero B-A sí, es el mismo encuentro visto al revés, no otro.
+    # Se sigue exigiendo que haya una sola candidata.
+    if not candidatas:
+        candidatas = [
+            p for p in (parrilla or [])
+            if _casa(visitante, p["local"]) and _casa(local, p["visitante"])
+        ]
+        if len(candidatas) == 1:
+            logger.info(
+                "canales_laliga: %s vs %s casa invertido con %s vs %s",
+                local, visitante,
+                candidatas[0]["local"], candidatas[0]["visitante"],
+            )
+
     if len(candidatas) != 1:
         if len(candidatas) > 1:
             logger.warning(
