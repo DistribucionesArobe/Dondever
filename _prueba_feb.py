@@ -405,6 +405,24 @@ c = feb.busca_canales(ps, "CB Getafe", "IREN BCBadajoz",
 comprueba("Segunda FEB: un partido de hace meses queda fuera de la ventana",
           c == [], str(c))
 
+# EL AGUJERO QUE QUEDABA. En Segunda FEB la parrilla no trae fecha, así que
+# la ventana de ±8 días era el único filtro, y la regla de un solo lado —la
+# que NO se valida a sí misma— entraba por ahí. Comprobado: un partido de la
+# jornada ANTERIOR, contra otro rival, heredaba el canal y quedaba confirmado.
+c = feb.busca_canales(ps, "CB Getafe", "CB Toledo",
+                      fecha=dt.date(2026, 12, 9), hora="19:00", hoy=HOY)
+comprueba("Segunda FEB: un solo lado NO vale sin fecha en la parrilla",
+          c == [], str(c))
+
+# Y la "S" del paréntesis, que antes se capturaba y se tiraba, ahora sujeta la
+# ventana: un sábado es un sábado.
+comprueba("Segunda FEB: se guarda el día de la semana (S = sábado)",
+          ps[0]["dia"] == 5, str(ps[0]))
+c = feb.busca_canales(ps, "CB Getafe", "IREN BCBadajoz",
+                      fecha=dt.date(2026, 12, 16), hora="19:00", hoy=HOY)
+comprueba("Segunda FEB: un miércoles no casa con un (S-19:00h)",
+          c == [], str(c))
+
 # Regla de un solo lado: "Spar Girona" no casa con nuestro "Uni Girona CB
 # Women", pero el Celta sí, y es el único partido del Celta a esa hora.
 c = feb.busca_canales(p2, "Celta Baloncesto Femenino", "Uni Girona CB Women",
@@ -645,21 +663,33 @@ PORTADA = """
 <a href="/lf-endesa/noticias/previa-j-11-el-derbi-vasco">previa 11</a>
 <a href="/lf-endesa-26-27" title="Liga Femenina Endesa">edicion</a>
 """
+
+# El enlace de archivo AL PRINCIPIO, que es el caso que de verdad importa: un
+# bloque de destacados o de relacionadas que la FEB pinte antes del listado.
+# Ponerlo al final, como hacía la prueba anterior, no probaba nada: con lógica
+# de "la primera que aparece", un enlace al final no puede ganar nunca.
+ARCHIVO_DELANTE = """
+<a href="/lf-endesa/noticias/previa-j-30-playoff-del-ano-pasado">z</a>
+""" + PORTADA
+comprueba("un archivo de otra temporada NO gana ni puesto delante",
+          feb._ultima_previa(ARCHIVO_DELANTE, "lf-endesa")
+          == "previa-j-12-el-irreverente-debutante",
+          feb._ultima_previa(ARCHIVO_DELANTE, "lf-endesa"))
+
+# Y si no hay crónicas todavía (principio de temporada), no hay con qué acotar
+# y se coge la primera: es lo único que se puede hacer sin inventar.
+SIN_CRONICAS = (
+    '<a href="/lf-endesa/noticias/previa-j-1-arranca-la-liga">a</a>'
+)
+comprueba("sin crónicas se coge la primera previa",
+          feb._ultima_previa(SIN_CRONICAS, "lf-endesa")
+          == "previa-j-1-arranca-la-liga",
+          feb._ultima_previa(SIN_CRONICAS, "lf-endesa"))
 comprueba("se coge la PRIMERA previa del listado (la más reciente)",
           feb._ultima_previa(PORTADA, "lf-endesa")
           == "previa-j-12-el-irreverente-debutante",
           feb._ultima_previa(PORTADA, "lf-endesa"))
 
-# La primera versión cogía la jornada con el número más alto. Un enlace de
-# archivo de otra temporada ganaba por ser un número mayor, y entonces la
-# regla del orden invertido emparejaba la vuelta del año pasado.
-ARCHIVO = PORTADA + (
-    '<a href="/lf-endesa/noticias/previa-j-30-playoff-del-ano-pasado">z</a>'
-)
-comprueba("un enlace de archivo con jornada más alta NO gana",
-          feb._ultima_previa(ARCHIVO, "lf-endesa")
-          == "previa-j-12-el-irreverente-debutante",
-          feb._ultima_previa(ARCHIVO, "lf-endesa"))
 comprueba("la edición sale del HTML, no de un literal con la temporada",
           feb._edicion(PORTADA, "lf-endesa") == "lf-endesa-26-27",
           feb._edicion(PORTADA, "lf-endesa"))
@@ -671,12 +701,17 @@ comprueba("sin previas no se inventa un slug",
 print("\nEL ENGANCHE EN sports_api.py")
 # ─────────────────────────────────────────────────────────────────────
 
+# Ruta junto a este archivo, no relativa al directorio desde el que se lanza:
+# con ruta relativa, ejecutar la prueba desde otro sitio se saltaba estas
+# comprobaciones en silencio.
+from pathlib import Path as _Path
+
 try:
-    with open("sports_api.py", encoding="utf-8") as f:
-        fuente = f.read()
+    fuente = _Path(__file__).with_name("sports_api.py").read_text(
+        encoding="utf-8")
 except OSError as e:
     fuente = ""
-    print(f"  (no pude leer sports_api.py: {e})")
+    comprueba("se puede leer sports_api.py", False, str(e))
 
 if fuente:
     comprueba("sports_api importa canales_feb",
@@ -688,6 +723,17 @@ if fuente:
               len(bloque) > 1 and "canales_feb" in bloque[1])
     comprueba("se usa aplica() de canales_feb, no una copia suelta",
               re.search(r"canales_feb import .*aplica", fuente) is not None)
+    # Y que el enganche pase fecha= y hora=. Sin fecha, busca_canales devuelve
+    # [] siempre: un refactor que se llevara ese argumento apagaría el módulo
+    # entero y ninguna prueba se enteraría. Esta comprobación existía para
+    # LaLiga y faltaba aquí.
+    _llamadas = re.findall(r"_busca_feb\((?:[^()]|\([^()]*\))*?\)", fuente,
+                           re.S)
+    comprueba("hay exactamente un enganche de _busca_feb",
+              len(_llamadas) == 1, f"encontré {len(_llamadas)}")
+    for _l in _llamadas:
+        comprueba("el enganche de _busca_feb pasa fecha=", "fecha=" in _l)
+        comprueba("el enganche de _busca_feb pasa hora=", "hora=" in _l)
 
 
 # ─────────────────────────────────────────────────────────────────────

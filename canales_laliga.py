@@ -70,11 +70,14 @@ Un fallo de red no debe convertirse en una afirmación ni borrar lo que había.
 """
 
 import asyncio
+import datetime as _dt
 import json
 import logging
 import re
 import time
 import unicodedata
+from datetime import datetime as _datetime, timezone as _timezone
+from zoneinfo import ZoneInfo as _ZoneInfo
 
 import httpx
 from cachetools import TTLCache
@@ -357,6 +360,11 @@ _VENTANA_DIAS = 8
 
 def _misma_fecha(entrada: dict, fecha, hoy) -> bool:
     """¿La entrada de la parrilla puede ser de un partido de `fecha`?"""
+    # La guardia de fecha None es la misma que en canales_feb. Hoy es
+    # inalcanzable porque busca_canales sale antes, pero sin ella un reordenado
+    # daría TypeError, y el except de sports_api se lo tragaría entero.
+    if fecha is None:
+        return False
     suya = entrada.get("fecha")
     if suya is not None:
         return fecha == suya
@@ -393,7 +401,6 @@ def busca_canales(parrilla: list, local: str, visitante: str,
     Lo encontró una revisión del módulo hermano, canales_feb.py, donde el
     mismo fallo estaba recién escrito.
     """
-    import datetime as _dt
     hoy = hoy or _dt.date.today()
     if fecha is None:
         # Sin fecha no se puede comprobar que la parrilla hable de ESTE
@@ -593,14 +600,22 @@ async def _rellena(liga_slug: str, competicion: str) -> list:
             bruta = (p.get("date") or "").strip()
             if bruta:
                 try:
-                    from datetime import datetime as _dtc, timezone as _tz
-                    from zoneinfo import ZoneInfo as _ZI
-                    _t = _dtc.fromisoformat(bruta.replace("Z", "+00:00"))
+                    _t = _datetime.fromisoformat(bruta.replace("Z", "+00:00"))
                     if _t.tzinfo is None:
-                        _t = _t.replace(tzinfo=_tz.utc)
-                    fecha_es = _t.astimezone(_ZI("Europe/Madrid")).date()
+                        _t = _t.replace(tzinfo=_timezone.utc)
+                    fecha_es = _t.astimezone(_ZoneInfo("Europe/Madrid")).date()
                 except Exception:
                     fecha_es = None
+            if fecha_es is None:
+                # Avisar. Si laliga.com renombra el campo o cambia el formato,
+                # TODAS las entradas se quedan sin fecha y la parrilla entera
+                # cae al modo de ventana de días, que es más flojo. Sin este
+                # aviso eso pasaba en completo silencio.
+                logger.warning(
+                    "canales_laliga: %s sin fecha legible (date=%r); la "
+                    "comprobacion de jornada se afloja para ese partido",
+                    liga_slug, bruta,
+                )
             salida.append({
                 "local": local,
                 "visitante": visita,

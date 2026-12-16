@@ -160,6 +160,13 @@ _tareas: set = set()
 
 # ───────────────────────────── canales ──────────────────────────────
 
+def _norm(s: str) -> str:
+    """Minúsculas, sin acentos y sin puntuación, para comparar."""
+    s = unicodedata.normalize("NFKD", s or "")
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    return " ".join(re.sub(r"[^a-z0-9 ]+", " ", s.lower()).split())
+
+
 # Nombre tal y como lo escribe la FEB -> el que entiende CHANNEL_ALIASES y el
 # que lee una persona. La clave va normalizada (minúsculas, sin acentos, sin
 # puntuación) porque la FEB escribe "Movistar+", "Movistar +" y "Movistar Plus"
@@ -200,31 +207,41 @@ _NOMBRES = {
 #
 # Todas estas son emisoras reales; estar en la lista NO afirma que tengan los
 # derechos de nada, solo que la cadena de texto es el nombre de un canal.
-_CANALES = {
-    "teledeporte", "tdp", "rtve play", "rtve", "la 1", "la 2",
-    "baloncesto tv", "baloncestotv", "canal feb", "canalfeb",
-    "siroko tv", "sirokotv",
-    "dazn", "dazn baloncesto", "gol", "gol play",
+#
+# Las claves se normalizan con _norm al construir el conjunto. Escribirlas a
+# mano ya normalizadas era una fuente de erratas: "etb2" y "tvg2" estaban sin
+# espacio y por eso "ETB 2" y "TVG 2" nunca casaban, aunque pareciera que sí.
+_CANALES = {_norm(c) for c in (
+    "Teledeporte", "TDP", "RTVE Play", "RTVE", "La 1", "La 2", "Teledeporte 2",
+    "BalONcesto TV", "BalONcestoTV", "Canal FEB", "CanalFEB", "FEB TV",
+    "Siroko TV", "SirokoTV",
+    "DAZN", "DAZN Baloncesto", "Gol", "Gol Play", "Eurosport",
+    "Movistar Deportes", "Movistar Deportes 2", "Vamos", "#Vamos",
     # Autonómicas. Son las que más valen en España: son las que salen en
-    # abierto y las que nadie más da masticadas.
-    "ib3", "aragon tv", "aragon deporte", "tvg", "crtvg", "tvg2",
-    "television canaria", "tv canaria", "3cat", "tv3", "esport3",
-    "eitb", "etb", "etb1", "etb2", "a punt", "apunt", "canal sur",
-    "telemadrid", "la otra", "cmm", "castilla la mancha media",
-    "canal extremadura", "tpa", "la 7", "7tv", "la 8", "fibatv", "fiba tv",
-    "youtube", "twitch", "movistar deportes",
-}
+    # abierto y las que nadie más da masticadas. Van con sus segundos canales,
+    # que es donde suele caer el baloncesto.
+    "IB3", "IB3 2",
+    "Aragón TV", "Aragón Deporte",
+    "TVG", "TVG 2", "CRTVG",
+    "Televisión Canaria", "TV Canaria", "Televisión Canaria 2",
+    "3Cat", "TV3", "Esport3", "Canal 33",
+    "EITB", "ETB", "ETB 1", "ETB 2",
+    "À Punt", "A Punt", "Apunt",
+    "Canal Sur", "Canal Sur 2",
+    "Telemadrid", "La Otra",
+    "CMM", "Castilla-La Mancha Media",
+    "Canal Extremadura", "Extremadura TV",
+    "TPA", "TPA 2",
+    "La 7", "7TV", "La 7 TV", "7 Región de Murcia",
+    "La 8", "CyLTV",
+    "Navarra TV",
+    "FIBA TV", "FibaTV",
+    "YouTube", "Twitch",
+)}
 
 # Palabras que aparecen entre los canales y NO son un canal: restos de
 # separador. Se descartan en silencio; lo que NO se reconoce se avisa.
 _RESTOS = {"", "y", "e", "o", "en", "directo", "en directo", "tv"}
-
-
-def _norm(s: str) -> str:
-    """Minúsculas, sin acentos y sin puntuación, para comparar."""
-    s = unicodedata.normalize("NFKD", s or "")
-    s = "".join(c for c in s if not unicodedata.combining(c))
-    return " ".join(re.sub(r"[^a-z0-9 ]+", " ", s.lower()).split())
 
 
 def _bonito(nombre: str) -> str:
@@ -336,9 +353,21 @@ _FILIAL = {"b", "ii", "c", "iii", "junior", "juvenil", "promesas"}
 _FILIAL_IGUALES = {"ii": "b", "iii": "c"}
 
 
-def _marcas(tokens: set) -> set:
-    """Marcas de filial de un nombre, con los sinónimos unificados."""
-    return {_FILIAL_IGUALES.get(t, t) for t in tokens & _FILIAL}
+def _marcas(nombre: str) -> set:
+    """Marcas de filial de un nombre, con los sinónimos unificados.
+
+    Solo cuenta como marca de filial la que va AL FINAL del nombre, que es
+    donde se escribe: "Real Sociedad B", "Estudiantes II". Si no se exigiera
+    la posición, "C.B. Granada" se leería como filial "B" y "C" y dejaría de
+    casar con "CB Granada", porque _norm convierte los puntos en espacios.
+    """
+    palabras = _norm(nombre).split()
+    if not palabras:
+        return set()
+    ultima = palabras[-1]
+    if ultima not in _FILIAL:
+        return set()
+    return {_FILIAL_IGUALES.get(ultima, ultima)}
 
 
 def _tokens(nombre: str) -> set:
@@ -372,7 +401,7 @@ def _casa(nuestro: str, suyo: str) -> bool:
         b = set(_norm(suyo).split())
     if not a or not b:
         return False
-    if _marcas(a) != _marcas(b):
+    if _marcas(nuestro) != _marcas(suyo):
         return False
     fuertes_a, fuertes_b = a - _FILIAL, b - _FILIAL
     if not fuertes_a or not fuertes_b:
@@ -389,6 +418,34 @@ def _casa(nuestro: str, suyo: str) -> bool:
 # Se usa para los partidos cuya entrada de parrilla no trae fecha, que son
 # todos los de Segunda FEB (la FEB no pone encabezado de día ahí).
 _VENTANA_DIAS = 8
+
+# Cuántos minutos de diferencia se toleran entre la hora que publica la FEB y
+# la que tenemos nosotros. No puede ser igualdad exacta: son dos fuentes
+# independientes, y la propia FEB marca con asterisco los horarios
+# provisionales, que luego cambian. Con igualdad exacta, quince minutos de
+# desfase tiraban la regla que da la mayor parte de la cobertura.
+_MARGEN_MINUTOS = 45
+
+
+def _minutos(hhmm) -> int | None:
+    """"HH:MM" -> minutos desde medianoche. None si no se puede leer."""
+    try:
+        h, m = str(hhmm).split(":")
+        return int(h) * 60 + int(m)
+    except Exception:
+        return None
+
+
+def _cerca(a, b) -> bool:
+    """¿Son la misma hora, con el margen de _MARGEN_MINUTOS?
+
+    Si falta cualquiera de las dos, no se puede comparar y no se descarta por
+    eso: la hora estrecha la regla, no es la que empareja.
+    """
+    ma, mb = _minutos(a), _minutos(b)
+    if ma is None or mb is None:
+        return True
+    return abs(ma - mb) <= _MARGEN_MINUTOS
 
 
 def _misma_fecha(entrada: dict, fecha, hoy) -> bool:
@@ -414,17 +471,30 @@ def _misma_fecha(entrada: dict, fecha, hoy) -> bool:
     Es decir: cada semana se reescribían una docena de páginas de partidos ya
     jugados con los canales de la jornada en curso, afirmándolos.
 
-    Cuando la entrada no trae fecha (Segunda FEB), no hay nada que comparar, y
-    lo único que se puede exigir es que el partido caiga cerca de hoy, porque
-    la previa descargada es la última publicada. Un partido de hace meses no
-    puede estar en ella.
+    Cuando la entrada no trae fecha (Segunda FEB), no hay nada que comparar
+    directamente y se exigen DOS cosas: que el partido caiga cerca de hoy
+    —la previa descargada es la última publicada, así que un partido de hace
+    meses no puede estar en ella— y que coincida el DÍA DE LA SEMANA, que la
+    FEB sí escribe ahí dentro del paréntesis ("S-19:00h").
+
+    Lo del día de la semana es un arreglo posterior: la primera versión
+    capturaba esa "S" en el regex y la tiraba, así que una ventana de ±8 días
+    era el único filtro de Segunda FEB. Comprobado: un partido de hace siete
+    días contra OTRO rival heredaba el canal. El día de la semana convierte la
+    ventana en una fecha casi única, porque en ±8 días hay como mucho dos
+    sábados, y la comprobación de candidata única se encarga del resto.
     """
+    if fecha is None:
+        return False
     suya = entrada.get("fecha")
     if suya is not None:
         return fecha == suya
-    if fecha is None:
+    if abs((fecha - hoy).days) > _VENTANA_DIAS:
         return False
-    return abs((fecha - hoy).days) <= _VENTANA_DIAS
+    dia = entrada.get("dia")
+    if dia is not None and fecha.weekday() != dia:
+        return False
+    return True
 
 
 def busca_canales(parrilla: list, local: str, visitante: str,
@@ -471,14 +541,26 @@ def busca_canales(parrilla: list, local: str, visitante: str,
                 candidatas[0]["local"], candidatas[0]["visitante"], fecha,
             )
 
-    # Regla 2: un solo lado. Además de la fecha se exige la HORA, que antes se
-    # parseaba y se tiraba. Con los nombres patrocinados de la FEB esta regla
-    # da la mayor parte de la cobertura, así que conviene estrecharla todo lo
-    # que se pueda sin perderla.
+    # Regla 2: un solo lado.
+    #
+    # Esta es la única regla que NO se valida a sí misma: las de dos lados
+    # exigen que casen los dos nombres, y si casan es que es ese partido. Aquí
+    # basta con que case uno, así que todo el peso recae en la fecha.
+    #
+    # Por eso aquí se exige la fecha EXACTA de la entrada y no vale la ventana
+    # de días. En Segunda FEB, donde la parrilla no trae fecha, eso significa
+    # que esta regla no se aplica: comprobado que con la ventana un partido de
+    # hace una semana contra otro rival heredaba el canal, y eso es publicar un
+    # dato falso. Cuesta dos canales de siete en esa categoría; los otros cinco
+    # casan por los dos lados.
+    #
+    # La hora se compara con margen (ver _cerca), no por igualdad: la FEB marca
+    # con asterisco los horarios provisionales y luego cambian.
     if not candidatas:
         por_lado = [
             p for p in posibles
-            if (hora is None or p.get("hora") is None or p["hora"] == hora)
+            if p.get("fecha") == fecha
+            and _cerca(p.get("hora"), hora)
             and (_casa(local, p["local"]) or _casa(visitante, p["visitante"]))
         ]
         if len(por_lado) == 1:
@@ -565,6 +647,12 @@ def aplica(broadcasts: list, oficiales: list, confirmado: bool,
 
 # ───────────────────────────── parseo ───────────────────────────────
 
+# La inicial del día que usa Segunda FEB, a número de weekday() de Python
+# (lunes = 0). "X" es miércoles, como en todos los calendarios españoles.
+_DIAS_LETRA = {
+    "L": 0, "M": 1, "X": 2, "MI": 2, "J": 3, "V": 4, "S": 5, "D": 6,
+}
+
 _MESES = {
     "enero": 1, "febrero": 2, "marzo": 3, "abril": 4, "mayo": 5, "junio": 6,
     "julio": 7, "agosto": 8, "septiembre": 9, "setiembre": 9, "octubre": 10,
@@ -574,7 +662,9 @@ _MESES = {
 # "**Sábado 12 de diciembre de 2026**:" y variantes sin negrita ni dos puntos.
 _RE_DIA = re.compile(
     r"(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)"
-    r"[,\s]+(\d{1,2})\s+de\s+([a-zá-ú]+)(?:\s+de\s+(\d{4}))?",
+    # El "de" es opcional: la FEB escribe tanto "12 de diciembre de 2026" como
+    # "12 diciembre 2026".
+    r"[,\s]+(\d{1,2})\s+(?:de\s+)?([a-zá-ú]+)(?:\s+(?:de\s+)?(\d{4}))?",
     re.I,
 )
 
@@ -584,15 +674,13 @@ _RE_DIA = re.compile(
 # El asterisco tras la hora lo pone la FEB cuando el horario es provisional.
 #
 # La "S-" y la "D-" son la Segunda FEB: ahí NO ponen encabezado de día y meten
-# la inicial del día dentro del paréntesis. Se acepta y se descarta. No se
-# convierte en fecha a propósito: deducir el sábado de la jornada a partir de
-# una letra sería inventar, y esos partidos se quedan con fecha None, o sea
-# que solo emparejan por los dos lados. Menos cobertura, cero riesgo.
-#
-# De la hora no se afirma nada aquí: solo sirve para reconocer la línea.
+# la inicial del día dentro del paréntesis. Se GUARDA (ver _misma_fecha): es lo
+# que convierte una ventana de ±8 días en una fecha casi única. La primera
+# versión la capturaba y la tiraba, y por eso Segunda FEB podía heredar el
+# canal de un partido de otra jornada.
 _RE_PARTIDO = re.compile(
     r"^\s*[-*•]?\s*(.+?)\s+vs\.?\s+(.+?)\s*"
-    r"\(\s*(?:[LMXJVSD]{1,2}\s*[-–]\s*)?"
+    r"\(\s*(?:([LMXJVSD]{1,2})\s*[-–]\s*)?"
     r"(\d{1,2})[:.h]\s*(\d{2})\s*h?\.?\s*\)\s*\*?\s*"
     r"[|–—·]\s*(.+?)\s*$",
     re.I,
@@ -612,7 +700,13 @@ def _limpia_markdown(s: str) -> str:
     s = re.sub(r"<[^>]+>", " ", s)
     s = s.replace("**", "").replace("__", "")
     s = s.replace("&amp;", "&").replace("&nbsp;", " ")
-    return " ".join(s.split())
+    s = " ".join(s.split())
+    # Prefijos de markdown que no son contenido: encabezado, cita y viñeta.
+    # Sin quitarlos, "## Sábado 12 de diciembre" o "* **Sábado 12...**" no se
+    # reconocían como encabezado de día, y eso ahora no es solo perder la
+    # fecha: sin fecha, la entrada cae al modo de ventana de días, que es más
+    # flojo. Se deja el "-" porque es el que abre las líneas de partido.
+    return re.sub(r"^[#>*•]+\s*", "", s)
 
 
 def parsea(cuerpo: str, hoy=None) -> list:
@@ -643,7 +737,7 @@ def parsea(cuerpo: str, hoy=None) -> list:
 
         m = _RE_PARTIDO.match(linea)
         if m:
-            local, visita, hh, mm, canales = m.groups()
+            local, visita, letra, hh, mm, canales = m.groups()
             lista = canales_de_texto(canales)
             if not lista:
                 continue
@@ -655,6 +749,9 @@ def parsea(cuerpo: str, hoy=None) -> list:
                 "local": local.strip(" .;:"),
                 "visitante": visita.strip(" .;:"),
                 "fecha": fecha,
+                # Día de la semana cuando la FEB lo mete en el paréntesis
+                # ("S-19:00h"), que es como escribe Segunda FEB.
+                "dia": _DIAS_LETRA.get((letra or "").upper()),
                 # La hora la usa busca_canales para estrechar la regla de un
                 # solo lado. En la primera versión se parseaba y se tiraba.
                 "hora": reloj,
@@ -662,15 +759,22 @@ def parsea(cuerpo: str, hoy=None) -> list:
             })
             continue
 
-        # Un encabezado de día EMPIEZA por el nombre del día. Esa es la
-        # diferencia con la prosa, y es mucho mejor criterio que la longitud:
-        # con el filtro de longitud anterior, un encabezado real de 62
-        # caracteres —"Domingo 13 de diciembre de 2026 (horarios sujetos a
-        # cambios):"— se descartaba y los partidos de debajo se quedaban con
-        # la fecha del día anterior, o sin ninguna. Y la prosa nunca empieza
-        # por el día: dice "El choque será el domingo a las 12:00 horas".
-        d = _RE_DIA.match(linea)
-        if d:
+        # Un encabezado de día lleva el nombre del día AL PRINCIPIO, o casi:
+        # la FEB escribe también "Jornada 12 - Sábado 12 de diciembre" y
+        # "Partidos del sábado 12 de diciembre". Lo que nunca hace la prosa es
+        # nombrar el día en los primeros treinta caracteres de la frase; dice
+        # "El choque entre X e Y será el domingo a las 12:00 horas".
+        #
+        # Se exige además que no haya un "vs" en la línea (sería un partido) y
+        # que la línea sea corta o acabe en dos puntos.
+        #
+        # El criterio anterior era la longitud (≤60), y un encabezado real de
+        # 62 caracteres se descartaba, con lo que los partidos de debajo se
+        # quedaban sin fecha. El de antes era "empieza exactamente por el día",
+        # que se cargaba los cuatro formatos de arriba.
+        d = _RE_DIA.search(linea)
+        if (d and d.start() <= 30 and " vs " not in f" {linea.lower()} "
+                and (len(linea) <= 60 or linea.rstrip().endswith(":"))):
             dia, mes, anio = d.groups()
             num = _MESES.get(_norm(mes))
             if num:
@@ -724,16 +828,44 @@ def _ultima_previa(html: str, feb_slug: str) -> str:
     falta —entre PREVIAS, la primera del listado ya es la más reciente, porque
     la portada va por fecha descendente— y abría un agujero: cualquier enlace
     de archivo de una temporada anterior ("previa-j-30-...") ganaba por ser un
-    número mayor. Comprobado: con ese enlace en el HTML, devolvía la del año
-    pasado, y entonces la regla del orden invertido emparejaba la vuelta de
-    hace una temporada.
+    número mayor.
+
+    Pero "la primera que aparece" tampoco basta por sí sola: si la FEB pinta
+    un bloque de destacados o de relacionadas ANTES del listado, gana el
+    enlace de ese bloque. Comprobado: con el enlace de archivo colocado al
+    principio del HTML, devolvía el del año pasado.
+
+    Así que se acota con las CRÓNICAS, que la portada también enlaza
+    ("j-12-el-azulmarino-..."). La jornada en curso es la de la última crónica
+    o la siguiente; una previa de la jornada 30 con crónicas de la 12 es de
+    otra temporada y se descarta.
     """
-    patron = rf'/{re.escape(feb_slug)}/noticias/(previa-j-(\d+)-[a-z0-9\-]+)'
-    m = re.search(patron, html or "", re.I)
-    if not m:
+    base = rf'/{re.escape(feb_slug)}/noticias/'
+    previas = re.findall(rf'{base}(previa-j-(\d+)-[a-z0-9\-]+)',
+                         html or "", re.I)
+    if not previas:
         return ""
-    logger.info("canales_feb: previa de %s -> jornada %s", feb_slug, m.group(2))
-    return m.group(1)
+
+    cronicas = [int(n) for n in
+                re.findall(rf'{base}j-(\d+)-[a-z0-9\-]+', html or "", re.I)]
+    tope = max(cronicas) + 1 if cronicas else None
+
+    for slug, jornada in previas:
+        n = int(jornada)
+        if tope is not None and n > tope:
+            logger.info(
+                "canales_feb: descarto la previa de la jornada %d de %s; las "
+                "crónicas van por la %d", n, feb_slug, tope - 1,
+            )
+            continue
+        logger.info("canales_feb: previa de %s -> jornada %d", feb_slug, n)
+        return slug
+
+    # Todas descartadas: puede ser el principio de temporada, con previas y sin
+    # crónicas todavía, o un formato que no entendemos. No se inventa nada.
+    logger.warning(
+        "canales_feb: ninguna previa de %s encaja con las crónicas", feb_slug)
+    return ""
 
 
 async def _cuerpo(edicion: str, slug: str) -> str:

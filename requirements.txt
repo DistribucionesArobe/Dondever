@@ -13,3 +13,9 @@ cachetools==5.5.0
 tweepy==4.14.0
 Pillow==10.4.0
 playwright==1.52.0
+# zoneinfo lee la base de zonas horarias del sistema. En la imagen de Render
+# esta en /usr/share/zoneinfo y funciona, pero si se cambia a una imagen slim
+# o se ejecuta en Windows, ZoneInfo("Europe/Madrid") lanza
+# ZoneInfoNotFoundError, el except se lo traga y los tres lectores de canal
+# (LaLiga y FEB) se apagan en silencio. Mas barato declararla que depurar eso.
+tzdata==2025.2

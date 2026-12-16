@@ -229,6 +229,7 @@ def prueba_no_bloquea():
     # Con algo en el respaldo, se sirve eso en vez de nada
     cl._ultimo_bueno["segunda"] = [
         {"local": "Club Deportivo Eldense", "visitante": "FC Andorra",
+         "fecha": JORNADA,
          "canales": [{"channel": "LaLiga TV Hypermotion", "url": None}]}
     ]
     cl._pide = _lenta
@@ -325,8 +326,10 @@ def prueba_emparejamiento_estricto():
     # Ambiguedad: si la parrilla ofrece dos candidatas, no se elige ninguna
     doble = [
         {"local": "Real Madrid CF", "visitante": "Girona Fútbol Club SAD",
+         "fecha": JORNADA,
          "canales": [{"channel": "A", "url": None}]},
         {"local": "Real Madrid CF", "visitante": "Girona FC",
+         "fecha": JORNADA,
          "canales": [{"channel": "B", "url": None}]},
     ]
     if cl.busca_canales(doble, "Real Madrid", "Girona", fecha=JORNADA):
@@ -379,6 +382,12 @@ def prueba_calienta_de_verdad():
     html = ('<script id="__NEXT_DATA__">{"props":{"pageProps":{"matches":['
             '{"home_team":{"name":"Club Deportivo Eldense"},'
             '"away_team":{"name":"FC Andorra"},'
+            # El campo "date", en UTC, tal cual lo da laliga.com. Estaba sin
+            # poner, asi que la unica prueba que pasaba por _rellena ejercitaba
+            # el codigo nuevo de la fecha produciendo None y daba eso por
+            # bueno: si laliga.com renombrara el campo, la suite seguiria en
+            # verde y la parrilla entera caeria al modo de ventana de dias.
+            '"date":"2026-12-12T20:00:00+00:00",'
             '"channels":[{"id":68,"name":"LALIGA TV HYPERMOTION"}]}]}}}</script>')
 
     async def ok(url):
@@ -400,6 +409,9 @@ def prueba_calienta_de_verdad():
         elif segunda[0]["canales"][0]["channel"] != "LaLiga TV Hypermotion":
             fallos.append("el nombre no se normalizo al guardar: %s"
                           % segunda[0]["canales"][0]["channel"])
+        if segunda and segunda[0].get("fecha") != dt.date(2026, 12, 12):
+            fallos.append("la fecha de laliga.com no se guardo: %r"
+                          % (segunda[0].get("fecha") if segunda else None))
         if cl._calentando:
             fallos.append("quedo un slug pegado en _calentando: %s"
                           % cl._calentando)
@@ -464,16 +476,22 @@ def prueba_liga_f_enganchada():
 # dejaba la competicion entera sin emparejar.
 PARRILLA_LIGA_F = [
     {"local": "Granada Club de Fútbol SAD", "visitante": "RCD Espanyol de Barcelona SAD",
+     "fecha": JORNADA,
      "canales": [{"channel": "DAZN", "url": None}]},
     {"local": "Athletic Club", "visitante": "Real Madrid Club de Fútbol",
+     "fecha": JORNADA,
      "canales": [{"channel": "DAZN", "url": None}]},
     {"local": "Sociedad Deportiva Eibar SAD", "visitante": "Real Sociedad de Fútbol S.A.D.",
+     "fecha": JORNADA,
      "canales": [{"channel": "RTVE Play", "url": None}]},
     {"local": "Logroño United", "visitante": "Sevilla Fútbol Club SAD",
+     "fecha": JORNADA,
      "canales": [{"channel": "TELEDEPORTE", "url": None}]},
     {"local": "Fútbol Club Barcelona", "visitante": "Madrid Club de Fútbol Femenino",
+     "fecha": JORNADA,
      "canales": [{"channel": "3cat", "url": None}]},
     {"local": "Atlético de Madrid Femenino", "visitante": "FC Levante Badalona",
+     "fecha": JORNADA,
      "canales": [{"channel": "DAZN", "url": None}]},
 ]
 
@@ -518,8 +536,10 @@ def prueba_orden_invertido():
     fallos = []
     parrilla = [
         {"local": "CD Castellón", "visitante": "Granada Club de Fútbol SAD",
+         "fecha": JORNADA,
          "canales": [{"channel": "Orange Fútbol 2", "url": None}]},
         {"local": "Club Deportivo Eldense", "visitante": "FC Andorra",
+         "fecha": JORNADA,
          "canales": [{"channel": "LALIGA TV HYPERMOTION", "url": None}]},
     ]
 
@@ -542,8 +562,10 @@ def prueba_orden_invertido():
     # Si el invertido tuviera dos candidatas, tampoco se asigna
     ambigua = [
         {"local": "Girona Fútbol Club SAD", "visitante": "Burgos CF",
+         "fecha": JORNADA,
          "canales": [{"channel": "A", "url": None}]},
         {"local": "Girona FC", "visitante": "Burgos Club de Fútbol",
+         "fecha": JORNADA,
          "canales": [{"channel": "B", "url": None}]},
     ]
     if cl.busca_canales(ambigua, "Burgos", "Girona", fecha=JORNADA):

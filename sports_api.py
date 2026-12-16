@@ -2505,16 +2505,34 @@ async def parse_sportsdb_standalone_events(
                 from canales_feb import aplica as _aplica_feb
                 _fecha_es = None
                 _hora_es = None
-                if event_timestamp:
+                # strTimestamp falta a veces: _dia_mx, veinte líneas más
+                # arriba, ya tiene una cadena de respaldos para ESTE MISMO
+                # campo. Sin ella, un partido sin strTimestamp se publicaba
+                # (el respaldo lo salva del filtro de día) pero sin canal
+                # oficial y sin que nadie se enterase.
+                _bruto = (event_timestamp or "").strip()
+                if not _bruto:
+                    _d = (ev.get("dateEvent") or "").strip()
+                    _h = (ev.get("strTime") or "").strip()
+                    if _d and _h:
+                        _bruto = f"{_d}T{_h}"
+                    elif _d:
+                        # Sin hora no se puede afirmar la hora. La fecha sí: se
+                        # ancla a mediodía UTC para que el cambio de zona no
+                        # mueva el día.
+                        _bruto = f"{_d}T12:00:00"
+                if _bruto:
                     try:
                         _t = datetime.fromisoformat(
-                            event_timestamp.replace("Z", "+00:00")
+                            _bruto.replace("Z", "+00:00")
                         )
                         if _t.tzinfo is None:
                             _t = _t.replace(tzinfo=timezone.utc)
                         _es = _t.astimezone(_ZI("Europe/Madrid"))
                         _fecha_es = _es.date()
-                        _hora_es = _es.strftime("%H:%M")
+                        # Solo se da por buena la hora si venía de verdad.
+                        if event_timestamp or (ev.get("strTime") or "").strip():
+                            _hora_es = _es.strftime("%H:%M")
                     except Exception:
                         _fecha_es = None
                         _hora_es = None
