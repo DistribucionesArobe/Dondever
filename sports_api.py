@@ -2168,6 +2168,19 @@ async def parse_sportsdb_standalone_events(
         except Exception as e:
             logger.warning("canales_lmp no disponible: %s", e)
 
+    # Liga F sale por AQUÍ y no por parse_espn_events_enriched, porque se
+    # resuelve con TheSportsDB. Por eso el enganche de LaLiga está duplicado
+    # en las dos funciones: no es un descuido, son dos caminos distintos.
+    # La parrilla se pide una sola vez por llamada, nunca por partido.
+    parrilla_laliga: list = []
+    try:
+        from canales_laliga import COMPETICIONES as _COMP_LALIGA
+        if league_slug in _COMP_LALIGA:
+            from canales_laliga import canales_de_liga
+            parrilla_laliga = await canales_de_liga(league_slug)
+    except Exception as e:
+        logger.warning("canales_laliga no disponible: %s", e)
+
     # TheSportsDB indexes by UTC date, but we query by MX date.
     # A 9 PM MX game = 3 AM UTC next day, so we must also check the next
     # UTC day and filter by the event's local dateEvent.

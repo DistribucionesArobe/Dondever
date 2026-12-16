@@ -636,12 +636,47 @@ class GAInjectMiddleware(BaseHTTPMiddleware):
                     '</style>\n'
                 )
             if onesignal_id:
+                # ── Push: SIN popup automático, desde el 16/12/2026 ──
+                #
+                # `OneSignal.init({appId})` a secas deja activo el aviso
+                # automático que trae OneSignal de fábrica. Visto en
+                # producción ese día, en la portada: un recuadro
+                # "Subscribe to our notifications for the latest news and
+                # updates", EN INGLÉS, en un sitio en español, saltando solo
+                # al cargar y tapando el logo. Y encima de la barra de
+                # instalación y del botón "Instalar" de la cabecera: tres
+                # peticiones nuestras antes de que el lector vea un partido.
+                #
+                # `autoPrompt: false` lo apaga. NO rompe nada: los botones
+                # del sitio ("Avisarme de este partido", "Seguir") no usan
+                # ese aviso, llaman a OS.Notifications.requestPermission()
+                # directamente desde dvPush.enable() (static/dark-mode.js).
+                # O sea, el permiso se pide cuando la persona lo pide, que
+                # además es cuando lo concede.
+                #
+                # Los textos van en español por si algún día se vuelve a
+                # mostrar desde el panel de OneSignal.
                 snippet += (
                     f'<script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>\n'
                     f'<script>\n'
                     f'  window.OneSignalDeferred = window.OneSignalDeferred || [];\n'
                     f'  OneSignalDeferred.push(async function(OneSignal) {{\n'
-                    f'    await OneSignal.init({{ appId: "{onesignal_id}" }});\n'
+                    f'    await OneSignal.init({{\n'
+                    f'      appId: "{onesignal_id}",\n'
+                    f'      promptOptions: {{\n'
+                    f'        slidedown: {{\n'
+                    f'          prompts: [{{\n'
+                    f'            type: "push",\n'
+                    f'            autoPrompt: false,\n'
+                    f'            text: {{\n'
+                    f'              actionMessage: "\\u00bfTe avisamos cuando empiece el partido?",\n'
+                    f'              acceptButton: "S\\u00ed, av\\u00edsame",\n'
+                    f'              cancelButton: "Ahora no"\n'
+                    f'            }}\n'
+                    f'          }}]\n'
+                    f'        }}\n'
+                    f'      }}\n'
+                    f'    }});\n'
                     f'  }});\n'
                     f'</script>\n'
                 )
