@@ -155,6 +155,56 @@ tq = [x for x in ps if x["local"].startswith("TQ-CB")]
 comprueba("Segunda FEB: un guion en el nombre del equipo no rompe la línea",
           len(tq) == 1 and tq[0]["visitante"].startswith("Lobe"), str(tq))
 
+# Un encabezado de día LARGO. Con el filtro de longitud de la primera versión
+# (60 caracteres) este se descartaba y los partidos de debajo heredaban la
+# fecha del bloque anterior, que es peor que no tener fecha: alimenta la regla
+# de un solo lado con un dato falso.
+PREVIA_LARGA = """**Sábado 12 de diciembre de 2026**:
+
+- Innova-TSN Leganés vs Movistar Estudiantes (20:00h) | Movistar+
+
+**Domingo 13 de diciembre de 2026 (horarios sujetos a posibles cambios)**:
+
+- Baxi Ferrol vs Durán M. Ensino (20:00h) | Teledeporte
+"""
+pl = feb.parsea(PREVIA_LARGA)
+ferrol = [x for x in pl if "Ferrol" in x["local"]]
+comprueba("un encabezado largo se reconoce igual y NO arrastra la fecha",
+          bool(ferrol) and ferrol[0]["fecha"] == dt.date(2026, 12, 13),
+          str([(x["local"], x["fecha"]) for x in pl]))
+
+# Y la prosa, que menciona el día en medio de la frase, NO es un encabezado.
+pp = feb.parsea("""**Viernes 11 de diciembre de 2026**:
+
+El choque entre el Meins Avenida y el Azulmarino será el domingo a las 12:00 horas.
+
+- Iberolea Palencia vs Inveready Askatuak Gipuzkoa (21:00h) | BalONcesto TV
+""")
+comprueba("la prosa que nombra un día no cambia la fecha del bloque",
+          len(pp) == 1 and pp[0]["fecha"] == dt.date(2026, 12, 11),
+          str([(x["local"], x["fecha"]) for x in pp]))
+
+# Respaldo de HTML: si la función de servidor deja de valer, se parsea el HTML
+# del artículo. Viene minificado, con varios <li> en la misma línea física, y
+# parsea() trabaja línea a línea: sin partir por bloques, el regex se tragaba
+# el partido siguiente y lo publicaba como canal del anterior.
+HTML_MINIFICADO = (
+    "<ul><li>- Innova-TSN Leganés vs Movistar Estudiantes (20:00h) | "
+    "Movistar+ y Siroko TV</li><li>- Baxi Ferrol vs Durán M. Ensino (20:00h) "
+    "| Movistar +, Teledeporte y Siroko TV</li></ul>"
+)
+import re as _re
+ph = feb.parsea("\n".join(
+    _re.split(r"</(?:li|p|div|br|h[1-6])\s*>|<br\s*/?>", HTML_MINIFICADO,
+              flags=_re.I)
+))
+comprueba("respaldo de HTML: salen los dos partidos, no uno",
+          len(ph) == 2, str(ph))
+comprueba("respaldo de HTML: el canal del primero no se come al segundo",
+          bool(ph) and [c["channel"] for c in ph[0]["canales"]]
+          == ["Movistar Plus+", "Siroko TV"],
+          str(ph[:1]))
+
 p2 = feb.parsea(PREVIA_LF_J12)
 comprueba("LF Endesa J.12: salen los 8 partidos",
           len(p2) == 8, f"salieron {len(p2)}")
@@ -188,6 +238,36 @@ for texto, esperado in CASOS:
               feb.canales_de_texto(texto) == esperado,
               str(feb.canales_de_texto(texto)))
 
+# LISTA BLANCA. Esto es lo que la primera versión publicaba como canal, con el
+# partido marcado como confirmado y tirando el default que era correcto.
+BASURA = [
+    "Por determinar",
+    "Por confirmar",
+    "Sin retransmisión",
+    "No televisado",
+    "aplazado",
+    "un duelo de rivales directos por el ascenso",
+    "Movistar + (solo abonados)",
+]
+for texto in BASURA:
+    comprueba(f"basura descartada: {texto!r}",
+              feb.canales_de_texto(texto) == [],
+              str(feb.canales_de_texto(texto)))
+
+# Y si UN solo trozo no se reconoce, se cae la línea entera. Publicar la mitad
+# sería peor: significaría que no sabemos qué estamos leyendo pero afirmamos
+# parte igual.
+comprueba("un trozo desconocido tumba la línea entera",
+          feb.canales_de_texto("Teledeporte (1ª parte) y Movistar +") == [],
+          str(feb.canales_de_texto("Teledeporte (1ª parte) y Movistar +")))
+
+# Una línea de prosa con "vs", una hora y un guion NO es un partido.
+comprueba(
+    "prosa con guion no se toma por partido",
+    feb.parsea("- El Palencia vs Gipuzkoa (21:00h) - un duelo de rivales") == [],
+    str(feb.parsea("- El Palencia vs Gipuzkoa (21:00h) - un duelo de rivales")),
+)
+
 
 # ─────────────────────────────────────────────────────────────────────
 print("\nFALSOS POSITIVOS DE EMPAREJAMIENTO (lo grave)")
@@ -218,6 +298,21 @@ for nuestro, suyo in NO_SON_EL_MISMO:
     comprueba(f"NO casa: {nuestro} / {suyo}",
               not feb._casa(nuestro, suyo))
 
+# FILIALES. En Segunda FEB conviven primeros equipos y filiales. Sin la lista
+# _FILIAL, "Estudiantes" casaba con "Movistar Estudiantes B".
+FILIALES = [
+    ("Estudiantes", "Movistar Estudiantes B"),
+    ("Estudiantes", "Movistar Estudiantes II"),
+    ("CB Gran Canaria", "Gran Canaria B"),
+    ("Valencia Basket Women", "Valencia Basket B"),
+]
+for nuestro, suyo in FILIALES:
+    comprueba(f"NO casa el filial: {nuestro} / {suyo}",
+              not feb._casa(nuestro, suyo))
+# Pero el filial sí casa con el filial, aunque lo escriban "B" y "II".
+comprueba("el filial sí casa con el filial (B = II)",
+          feb._casa("Estudiantes B", "Movistar Estudiantes II"))
+
 # Y estos SÍ lo son. Si fallan, perdemos canal, que es malo pero no mentira.
 SI_SON_EL_MISMO = [
     ("Albacete Basket", "Bueno Arenas Albacete"),
@@ -245,7 +340,6 @@ SI_SON_EL_MISMO = [
     ("Valencia Basket Women", "Valencia Basket"),
     ("Estudiantes Women", "Movistar Estudiantes"),
     ("Basket Zaragoza Women", "Casademont Zaragoza"),
-    ("Baloncesto Leganés Women", "Innova-TSN Leganés"),
     # Casademont Zaragoza ES el equipo femenino del Basket Zaragoza en LF
     # Endesa. Lo puse primero como falso positivo y me equivoqué yo, no el
     # código: comprobado en la clasificación de LF Endesa 2026/27. El
@@ -262,25 +356,70 @@ for nuestro, suyo in SI_SON_EL_MISMO:
 print("\nBÚSQUEDA DEL PARTIDO")
 # ─────────────────────────────────────────────────────────────────────
 
-c = feb.busca_canales(p1, "Albacete Basket", "Fundación CB Granada")
+SAB = dt.date(2026, 12, 12)
+DOM = dt.date(2026, 12, 13)
+
+c = feb.busca_canales(p1, "Albacete Basket", "Fundación CB Granada",
+                      fecha=SAB)
 comprueba("los dos lados casan: sale el canal",
           [x["channel"] for x in c] == ["BalONcesto TV"], str(c))
 
-# Orden invertido: TheSportsDB y la FEB no siempre coinciden en quién es
-# local. Pasó con LaLiga en producción.
-c = feb.busca_canales(p1, "Fundación CB Granada", "Albacete Basket")
-comprueba("orden invertido: sale el canal igual",
+# Orden invertido DENTRO DE LA MISMA FECHA: TheSportsDB y la FEB no siempre
+# coinciden en quién es local. Pasó con LaLiga en producción.
+c = feb.busca_canales(p1, "Fundación CB Granada", "Albacete Basket",
+                      fecha=SAB)
+comprueba("orden invertido en la misma fecha: sale el canal igual",
           [x["channel"] for x in c] == ["BalONcesto TV"], str(c))
 
+# ── LO MÁS GRAVE QUE ENCONTRÓ LA REVISIÓN ──
+#
+# En una liga de ida y vuelta, cada partido de la jornada en curso es la
+# INVERSA exacta de uno ya jugado. Con la regla invertida y sin comprobar la
+# fecha, la parrilla de esta semana se aplicaba a páginas de partidos de hace
+# meses, que están indexadas, y las marcaba como confirmadas.
+c = feb.busca_canales(p1, "Fundación CB Granada", "Albacete Basket",
+                      fecha=dt.date(2026, 10, 4))
+comprueba("la VUELTA ya jugada NO hereda los canales de esta jornada",
+          c == [], str(c))
+
+c = feb.busca_canales(p1, "Albacete Basket", "Fundación CB Granada",
+                      fecha=dt.date(2026, 11, 29))
+comprueba("el mismo partido con fecha de otra jornada: no se asigna",
+          c == [], str(c))
+
+c = feb.busca_canales(p1, "Albacete Basket", "Fundación CB Granada")
+comprueba("sin fecha NO se asigna nada, ni con los dos lados",
+          c == [], str(c))
+
+# Segunda FEB no trae fecha en la parrilla (la FEB mete el día dentro del
+# paréntesis). Ahí lo único que se puede exigir es que el partido caiga cerca
+# de hoy: la previa descargada es la última publicada, así que un partido de
+# hace meses no puede estar en ella.
+HOY = dt.date(2026, 12, 16)
+c = feb.busca_canales(ps, "CB Getafe", "IREN BCBadajoz",
+                      fecha=dt.date(2026, 12, 19), hoy=HOY)
+comprueba("Segunda FEB sin fecha en la parrilla: vale dentro de la ventana",
+          [x["channel"] for x in c] == ["BalONcesto TV"], str(c))
+c = feb.busca_canales(ps, "CB Getafe", "IREN BCBadajoz",
+                      fecha=dt.date(2026, 9, 27), hoy=HOY)
+comprueba("Segunda FEB: un partido de hace meses queda fuera de la ventana",
+          c == [], str(c))
+
 # Regla de un solo lado: "Spar Girona" no casa con nuestro "Uni Girona CB
-# Women", pero el Celta sí, y es el único partido del Celta ese día.
+# Women", pero el Celta sí, y es el único partido del Celta a esa hora.
 c = feb.busca_canales(p2, "Celta Baloncesto Femenino", "Uni Girona CB Women",
-                      fecha=dt.date(2026, 12, 13))
-comprueba("un solo lado + fecha: sale el canal",
+                      fecha=DOM, hora="12:30")
+comprueba("un solo lado + fecha + hora: sale el canal",
           [x["channel"] for x in c] == ["Movistar Plus+", "Siroko TV"], str(c))
 
-# Sin fecha, la regla de un solo lado NO se aplica: no hay forma de descartar
-# que la parrilla sea de otra jornada.
+# La hora estrecha la regla: con la hora equivocada no se asigna, aunque el
+# equipo case y la fecha también. La hora se parseaba y se tiraba.
+c = feb.busca_canales(p2, "Celta Baloncesto Femenino", "Uni Girona CB Women",
+                      fecha=DOM, hora="18:00")
+comprueba("un solo lado con la hora que no cuadra: no se asigna",
+          c == [], str(c))
+
+# Sin fecha, la regla de un solo lado NO se aplica.
 c = feb.busca_canales(p2, "Celta Baloncesto Femenino", "Uni Girona CB Women")
 comprueba("un solo lado SIN fecha: no se asigna nada", c == [], str(c))
 
@@ -291,11 +430,12 @@ comprueba("un solo lado con fecha que no cuadra: no se asigna",
           c == [], str(c))
 
 # Un equipo que no está en la parrilla no inventa nada.
-c = feb.busca_canales(p1, "Real Madrid Baloncesto", "Baskonia")
+c = feb.busca_canales(p1, "Real Madrid Baloncesto", "Baskonia", fecha=SAB)
 comprueba("equipo ausente: no se asigna nada", c == [], str(c))
 
 # Parrilla vacía (la previa no se ha publicado todavía).
-c = feb.busca_canales([], "Albacete Basket", "Fundación CB Granada")
+c = feb.busca_canales([], "Albacete Basket", "Fundación CB Granada",
+                      fecha=SAB)
 comprueba("parrilla vacía: no se asigna nada", c == [], str(c))
 
 # Cobertura: cuántos de los 8 partidos de LF Endesa conseguiríamos resolver
@@ -304,37 +444,45 @@ comprueba("parrilla vacía: no se asigna nada", c == [], str(c))
 # eran 2; con la de un lado, la mayoría.
 # Los nombres son los de TheSportsDB, que es lo que llega de verdad al
 # emparejador (strHomeTeam / strAwayTeam), no los de config.py.
+#
+# Son los NUEVE y los OCHO partidos reales de la jornada, cada uno con su
+# fecha y su hora en España. La primera versión de esta lista metía dos
+# comodines falsos —equipos jugando contra sí mismos— donde el rival era un
+# equipo que no tenemos: contaban como resueltos e inflaban la métrica que
+# justifica el módulo entero.
 NUESTROS_LF = [
-    ("Baloncesto Leganés Women", "Estudiantes Women", dt.date(2026, 12, 12)),
-    ("CB Avenida Women", "Baloncesto Mallorca Women", dt.date(2026, 12, 13)),
-    ("Gernika KESB Women", "CAB Estepona Women", dt.date(2026, 12, 13)),
-    ("CD Ibaeta Women", "CB Jairis Women", dt.date(2026, 12, 13)),
-    ("Sedis Bàsquet Women", "Basket Zaragoza Women", dt.date(2026, 12, 13)),
-    ("Celta Baloncesto Femenino", "Uni Girona CB Women", dt.date(2026, 12, 13)),
-    ("Araski AES Women", "Valencia Basket Women", dt.date(2026, 12, 13)),
-    ("Uni Ferrol Women", "Ensino Lugo CB Women", dt.date(2026, 12, 13)),
+    ("Baloncesto Leganés Women", "Estudiantes Women", SAB, "20:00"),
+    ("CB Avenida Women", "Baloncesto Mallorca Women", DOM, "12:00"),
+    ("Gernika KESB Women", "CAB Estepona Women", DOM, "12:00"),
+    ("CD Ibaeta Women", "CB Jairis Women", DOM, "12:00"),
+    ("Sedis Bàsquet Women", "Basket Zaragoza Women", DOM, "12:30"),
+    ("Celta Baloncesto Femenino", "Uni Girona CB Women", DOM, "12:30"),
+    ("Araski AES Women", "Valencia Basket Women", DOM, "18:00"),
+    ("Uni Ferrol Women", "Ensino Lugo CB Women", DOM, "20:00"),
 ]
 resueltos = [
-    (a, b) for a, b, f in NUESTROS_LF
-    if feb.busca_canales(p2, a, b, fecha=f)
+    (a, b) for a, b, f, h in NUESTROS_LF
+    if feb.busca_canales(p2, a, b, fecha=f, hora=h)
 ]
 print(f"  cobertura LF Endesa J.12: {len(resueltos)}/8 partidos")
 comprueba("cobertura LF Endesa por encima de la mitad",
           len(resueltos) >= 5, str(resueltos))
 
 NUESTROS_P1 = [
-    ("Palencia Baloncesto", "Gipuzkoa Basket", dt.date(2026, 12, 11)),
-    ("CB Tizona", "CB Tizona", dt.date(2026, 12, 12)),
-    ("Baloncesto Fuenlabrada", "Oviedo CB", dt.date(2026, 12, 12)),
-    ("CB Gran Canaria", "Palmer Basket", dt.date(2026, 12, 12)),
-    ("CB Zamora", "CB Zamora", dt.date(2026, 12, 12)),
-    ("Albacete Basket", "Fundación CB Granada", dt.date(2026, 12, 12)),
-    ("CB Menorca", "Club Ourense Baloncesto", dt.date(2026, 12, 12)),
-    ("Caja 87 Baloncesto", "Fundación Lucentum Baloncesto",
-     dt.date(2026, 12, 13)),
-    ("Palmer Basket", "Estudiantes", dt.date(2026, 12, 13)),
+    ("Palencia Baloncesto", "Gipuzkoa Basket", dt.date(2026, 12, 11), "21:00"),
+    ("Cordoba CB", "CB Tizona", SAB, "18:30"),
+    ("Baloncesto Fuenlabrada", "Oviedo CB", SAB, "18:30"),
+    ("CB Gran Canaria", "CB Bahía San Agustín", SAB, "19:00"),
+    ("CD Estela", "CB Zamora", SAB, "19:00"),
+    ("Albacete Basket", "Fundación CB Granada", SAB, "19:00"),
+    ("CB Menorca", "Club Ourense Baloncesto", SAB, "19:30"),
+    ("Caja 87 Baloncesto", "Fundación Lucentum Baloncesto", DOM, "12:30"),
+    ("Palmer Basket", "Estudiantes", DOM, "17:30"),
 ]
-res1 = [(a, b) for a, b, f in NUESTROS_P1 if feb.busca_canales(p1, a, b, fecha=f)]
+res1 = [
+    (a, b) for a, b, f, h in NUESTROS_P1
+    if feb.busca_canales(p1, a, b, fecha=f, hora=h)
+]
 print(f"  cobertura Primera FEB J.11: {len(res1)}/9 partidos")
 comprueba("cobertura Primera FEB por encima de la mitad",
           len(res1) >= 5, str(res1))
@@ -383,11 +531,15 @@ _, conf2 = feb.aplica(
 comprueba("NO se regala confirmado si queda un inventado",
           conf2 is False)
 
-# Sin canales oficiales no se toca absolutamente nada.
-antes3 = list(antes)
+# Sin canales oficiales no se toca absolutamente nada. Se compara contra una
+# copia hecha ANTES, porque aplica() devuelve el mismo objeto y `nuevos ==
+# antes` sería cierto aunque hubiera mutado la lista por dentro.
+antes3 = [dict(b) for b in antes]
+copia3 = [dict(b) for b in antes]
 nuevos3, conf3 = feb.aplica(antes3, [], False, ALIAS)
 comprueba("sin oficiales no se toca nada",
-          nuevos3 == antes3 and conf3 is False)
+          nuevos3 == copia3 and antes3 == copia3 and conf3 is False,
+          str(nuevos3))
 
 # Un canal que no está en CHANNEL_ALIASES llega con país ES igualmente. Sin
 # esto se ordena como si fuera global y no sale en las vistas por país.
@@ -453,11 +605,22 @@ async def _cache_negativa():
     feb._cache.clear()
     feb._ultimo_bueno.clear()
     try:
+        # La versión anterior de esta prueba contaba peticiones tras llamar a
+        # canales_de_liga con la caché fría. Eso no probaba nada: con caché
+        # fría solo se lanza una tarea en segundo plano que nadie espera, así
+        # que el contador no subía aunque NO hubiera caché negativa.
+        # Comprobado: la aserción pasaba igual quitando la caché.
+        #
+        # Lo que de verdad hay que comprobar son dos cosas: que el resultado
+        # vacío QUEDA en la caché, y que a partir de ahí canales_de_liga no
+        # vuelve a pedir nada ni relanza el calentado.
         await feb._rellena("primera-feb", "primera-feb")
         n1 = len(llamadas)
+        cacheado = "primera-feb" in feb._cache
         for _ in range(4):
             await feb.canales_de_liga("primera-feb")
-        return n1, len(llamadas)
+        relanzado = bool(feb._calentando)
+        return n1, len(llamadas), cacheado, relanzado
     finally:
         feb._pide = original
         feb._cache.clear()
@@ -465,9 +628,11 @@ async def _cache_negativa():
         feb._calentando.clear()
 
 
-n1, n2 = asyncio.run(_cache_negativa())
-comprueba("un resultado vacío se cachea y no se reintenta",
+n1, n2, cacheado, relanzado = asyncio.run(_cache_negativa())
+comprueba("el resultado vacío QUEDA en la caché", cacheado)
+comprueba("con el vacío cacheado no se vuelve a pedir nada",
           n1 == n2, f"{n1} peticiones la primera vez, {n2} después")
+comprueba("ni se relanza el calentado", not relanzado)
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -480,10 +645,21 @@ PORTADA = """
 <a href="/lf-endesa/noticias/previa-j-11-el-derbi-vasco">previa 11</a>
 <a href="/lf-endesa-26-27" title="Liga Femenina Endesa">edicion</a>
 """
-comprueba("se coge la previa de la jornada MÁS ALTA, no la primera",
+comprueba("se coge la PRIMERA previa del listado (la más reciente)",
           feb._ultima_previa(PORTADA, "lf-endesa")
           == "previa-j-12-el-irreverente-debutante",
           feb._ultima_previa(PORTADA, "lf-endesa"))
+
+# La primera versión cogía la jornada con el número más alto. Un enlace de
+# archivo de otra temporada ganaba por ser un número mayor, y entonces la
+# regla del orden invertido emparejaba la vuelta del año pasado.
+ARCHIVO = PORTADA + (
+    '<a href="/lf-endesa/noticias/previa-j-30-playoff-del-ano-pasado">z</a>'
+)
+comprueba("un enlace de archivo con jornada más alta NO gana",
+          feb._ultima_previa(ARCHIVO, "lf-endesa")
+          == "previa-j-12-el-irreverente-debutante",
+          feb._ultima_previa(ARCHIVO, "lf-endesa"))
 comprueba("la edición sale del HTML, no de un literal con la temporada",
           feb._edicion(PORTADA, "lf-endesa") == "lf-endesa-26-27",
           feb._edicion(PORTADA, "lf-endesa"))

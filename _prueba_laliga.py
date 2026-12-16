@@ -9,7 +9,15 @@ La parrilla de abajo es REAL, copiada del __NEXT_DATA__ de
 laliga.com/laliga-hypermotion/resultados el 14/12/2026. Los nombres de
 nuestro lado son los que sirve ESPN y que se ven en /liga/segunda.
 """
+import datetime as dt
+
 import canales_laliga as cl
+
+# La fecha de esa jornada. Desde el 16/12/2026 busca_canales EXIGE fecha: la
+# parrilla descargada es la de la jornada en curso y el sitio sirve partidos
+# de cualquier dia, asi que sin comparar fechas la parrilla de esta semana se
+# aplicaba tambien a los partidos ya jugados. Ver busca_canales.
+JORNADA = dt.date(2026, 12, 13)
 
 # Jornada real de la liga, tal cual la publica
 PARRILLA_CRUDA = [
@@ -26,7 +34,8 @@ PARRILLA_CRUDA = [
     ("Club Deportivo Eldense", "FC Andorra", "LALIGA TV HYPERMOTION"),
 ]
 PARRILLA = [
-    {"local": a, "visitante": b, "canales": [{"channel": c, "url": None}]}
+    {"local": a, "visitante": b, "fecha": JORNADA,
+     "canales": [{"channel": c, "url": None}]}
     for a, b, c in PARRILLA_CRUDA
 ]
 
@@ -75,7 +84,7 @@ def main():
     fallos = []
 
     for local, visita, esperado in NUESTROS:
-        canales = cl.busca_canales(PARRILLA, local, visita)
+        canales = cl.busca_canales(PARRILLA, local, visita, fecha=JORNADA)
         if not canales:
             fallos.append("NO empareja: %s vs %s" % (local, visita))
         elif canales[0]["channel"] != esperado:
@@ -83,7 +92,7 @@ def main():
                           % (local, visita, canales[0]["channel"], esperado))
 
     for local, visita, _, porque in FALSOS:
-        canales = cl.busca_canales(PARRILLA, local, visita)
+        canales = cl.busca_canales(PARRILLA, local, visita, fecha=JORNADA)
         if canales:
             fallos.append("FALSO POSITIVO (%s): %s vs %s -> %s"
                           % (porque, local, visita, canales[0]["channel"]))
@@ -108,6 +117,7 @@ def main():
     fallos += prueba_liga_f_enganchada()
     fallos += prueba_liga_f_empareja()
     fallos += prueba_orden_invertido()
+    fallos += prueba_fecha()
 
     print("\n".join("MAL " + x for x in fallos) if fallos else "TODO BIEN")
     return 1 if fallos else 0
@@ -299,7 +309,7 @@ def prueba_emparejamiento_estricto():
                           % (porque, a, b))
 
     for local, visita, esperado in MISMO_PARTIDO_INVERTIDO:
-        canales = cl.busca_canales(PARRILLA, local, visita)
+        canales = cl.busca_canales(PARRILLA, local, visita, fecha=JORNADA)
         if not canales:
             fallos.append("%s vs %s es el mismo partido invertido y no empareja"
                           % (local, visita))
@@ -319,7 +329,7 @@ def prueba_emparejamiento_estricto():
         {"local": "Real Madrid CF", "visitante": "Girona FC",
          "canales": [{"channel": "B", "url": None}]},
     ]
-    if cl.busca_canales(doble, "Real Madrid", "Girona"):
+    if cl.busca_canales(doble, "Real Madrid", "Girona", fecha=JORNADA):
         fallos.append("con dos candidatas deberia no asignar ninguna")
     return fallos
 
@@ -479,7 +489,7 @@ def prueba_liga_f_empareja():
         ("Atlético Madrid Femenino", "Badalona Women", "DAZN"),
     ]
     for local, visita, esperado in casos:
-        r = cl.busca_canales(PARRILLA_LIGA_F, local, visita)
+        r = cl.busca_canales(PARRILLA_LIGA_F, local, visita, fecha=JORNADA)
         if not r:
             fallos.append("Liga F: %s vs %s no empareja" % (local, visita))
         elif r[0]["channel"] != esperado:
@@ -514,19 +524,19 @@ def prueba_orden_invertido():
     ]
 
     # Al derecho sigue funcionando
-    r = cl.busca_canales(parrilla, "Castellón", "Granada")
+    r = cl.busca_canales(parrilla, "Castellón", "Granada", fecha=JORNADA)
     if not r or r[0]["channel"] != "Orange Fútbol 2":
         fallos.append("el orden normal dejo de funcionar")
 
     # Y al reves tambien, que es lo que faltaba
-    r = cl.busca_canales(parrilla, "Granada", "Castellón")
+    r = cl.busca_canales(parrilla, "Granada", "Castellón", fecha=JORNADA)
     if not r or r[0]["channel"] != "Orange Fútbol 2":
         fallos.append("invertido no empareja: es el caso de Granada-Castellon")
 
     # Pero NO puede emparejar con un partido que no es
-    if cl.busca_canales(parrilla, "Granada", "FC Andorra"):
+    if cl.busca_canales(parrilla, "Granada", "FC Andorra", fecha=JORNADA):
         fallos.append("empareja equipos de dos partidos distintos")
-    if cl.busca_canales(parrilla, "Real Madrid", "Barcelona"):
+    if cl.busca_canales(parrilla, "Real Madrid", "Barcelona", fecha=JORNADA):
         fallos.append("empareja un partido que no esta en la parrilla")
 
     # Si el invertido tuviera dos candidatas, tampoco se asigna
@@ -536,8 +546,74 @@ def prueba_orden_invertido():
         {"local": "Girona FC", "visitante": "Burgos Club de Fútbol",
          "canales": [{"channel": "B", "url": None}]},
     ]
-    if cl.busca_canales(ambigua, "Burgos", "Girona"):
+    if cl.busca_canales(ambigua, "Burgos", "Girona", fecha=JORNADA):
         fallos.append("con dos candidatas invertidas deberia no asignar")
+    return fallos
+
+
+def prueba_fecha():
+    """La parrilla de la jornada en curso NO puede pintar partidos ya jugados.
+
+    Es el fallo mas grave que ha tenido este modulo, y estuvo en produccion.
+    En una liga de ida y vuelta cada partido de esta jornada es la INVERSA
+    exacta de uno ya jugado, y la regla del orden invertido emparejaba justo
+    ese. Cada semana se reescribia una docena de paginas de partidos antiguos
+    —indexadas— con los canales de la jornada en curso, y CONFIRMADAS.
+    """
+    fallos = []
+
+    # Al derecho y en su fecha, sigue funcionando.
+    r = cl.busca_canales(PARRILLA, "Cádiz", "Sabadell", fecha=JORNADA)
+    if not r or r[0]["channel"] != "Orange Fútbol 2":
+        fallos.append("con la fecha correcta dejo de emparejar")
+
+    # La VUELTA, jugada en otra jornada: no puede heredar nada.
+    if cl.busca_canales(PARRILLA, "Sabadell", "Cádiz",
+                        fecha=dt.date(2026, 8, 30)):
+        fallos.append("la vuelta ya jugada hereda los canales de esta jornada")
+
+    # El mismo partido pero con una fecha que no es la suya.
+    if cl.busca_canales(PARRILLA, "Cádiz", "Sabadell",
+                        fecha=dt.date(2026, 11, 8)):
+        fallos.append("empareja con una fecha que no es la del partido")
+
+    # Sin fecha no se asigna nada. Si alguien quita el `fecha=` de un
+    # enganche de sports_api.py, lo correcto es perder el canal, no
+    # inventarlo.
+    if cl.busca_canales(PARRILLA, "Cádiz", "Sabadell"):
+        fallos.append("sin fecha sigue asignando")
+
+    # Una entrada sin fecha legible (si laliga.com cambia el campo `date`)
+    # solo vale cerca de hoy, porque la parrilla descargada es la de ahora.
+    sin_fecha = [{"local": "Cádiz Club de Fútbol SAD",
+                  "visitante": "Centre d’ Esports Sabadell Fútbol Club SAD",
+                  "canales": [{"channel": "Orange Fútbol 2", "url": None}]}]
+    hoy = dt.date(2026, 12, 16)
+    if not cl.busca_canales(sin_fecha, "Cádiz", "Sabadell",
+                            fecha=dt.date(2026, 12, 19), hoy=hoy):
+        fallos.append("sin fecha en la parrilla deberia valer cerca de hoy")
+    if cl.busca_canales(sin_fecha, "Cádiz", "Sabadell",
+                        fecha=dt.date(2026, 8, 30), hoy=hoy):
+        fallos.append("sin fecha en la parrilla no deberia valer meses atras")
+
+    # Y los dos enganches de sports_api.py tienen que pasar la fecha. Si un
+    # refactor se lleva el `fecha=`, el modulo deja de servir canales en
+    # silencio, que es mejor que mentir pero hay que enterarse.
+    try:
+        fuente = open("sports_api.py", encoding="utf-8").read()
+    except OSError:
+        fuente = ""
+    if fuente:
+        import re as _re
+        enganches = _re.findall(
+            r"_busca_laliga\((?:[^()]|\([^()]*\))*?\)", fuente, _re.S)
+        if len(enganches) != 2:
+            fallos.append(
+                f"esperaba 2 enganches de _busca_laliga, encontre "
+                f"{len(enganches)}")
+        for e in enganches:
+            if "fecha=" not in e:
+                fallos.append("un enganche de _busca_laliga no pasa la fecha")
     return fallos
 
 

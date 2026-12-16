@@ -181,9 +181,43 @@ _NOMBRES = {
     "rtve play": "RTVE Play",
 }
 
-# Palabras que aparecen en la lista de canales y NO son un canal. Sin esto,
-# "Movistar + y Siroko TV" podría dejar una entrada "y".
-_NO_ES_CANAL = {"", "y", "e", "o", "en", "directo", "en directo"}
+# LISTA BLANCA. Un trozo de texto solo se acepta como canal si está aquí o en
+# _NOMBRES. Nada más.
+#
+# Por qué una lista blanca y no un filtro de palabras prohibidas: la primera
+# versión aceptaba cualquier cosa que viniera detrás del separador y solo
+# descartaba "y", "e", "o". Con eso, el día que la FEB escriba
+#
+#     - Innova-TSN Leganés vs Movistar Estudiantes (20:00h) | Por determinar
+#
+# el sitio publica "Por determinar" COMO CANAL, retira el "Movistar Plus+" que
+# venía del default —que era el bueno— y marca el partido como CONFIRMADO.
+# Comprobado, no supuesto. Es el peor fallo posible de este sitio y llega por
+# el camino contrario al que vigilábamos.
+#
+# Con lista blanca, un canal nuevo que no esté aquí se pierde y se avisa en el
+# log. Perder un canal cuesta un clic; inventarlo cuesta la credibilidad.
+#
+# Todas estas son emisoras reales; estar en la lista NO afirma que tengan los
+# derechos de nada, solo que la cadena de texto es el nombre de un canal.
+_CANALES = {
+    "teledeporte", "tdp", "rtve play", "rtve", "la 1", "la 2",
+    "baloncesto tv", "baloncestotv", "canal feb", "canalfeb",
+    "siroko tv", "sirokotv",
+    "dazn", "dazn baloncesto", "gol", "gol play",
+    # Autonómicas. Son las que más valen en España: son las que salen en
+    # abierto y las que nadie más da masticadas.
+    "ib3", "aragon tv", "aragon deporte", "tvg", "crtvg", "tvg2",
+    "television canaria", "tv canaria", "3cat", "tv3", "esport3",
+    "eitb", "etb", "etb1", "etb2", "a punt", "apunt", "canal sur",
+    "telemadrid", "la otra", "cmm", "castilla la mancha media",
+    "canal extremadura", "tpa", "la 7", "7tv", "la 8", "fibatv", "fiba tv",
+    "youtube", "twitch", "movistar deportes",
+}
+
+# Palabras que aparecen entre los canales y NO son un canal: restos de
+# separador. Se descartan en silencio; lo que NO se reconoce se avisa.
+_RESTOS = {"", "y", "e", "o", "en", "directo", "en directo", "tv"}
 
 
 def _norm(s: str) -> str:
@@ -211,19 +245,35 @@ def canales_de_texto(texto: str) -> list:
     La FEB mezcla separadores dentro de la misma jornada: "Movistar + y Siroko
     TV", "Movistar+, IB3, Siroko TV", "Movistar +, Aragón TV y Siroko TV" y
     hasta "Movistar +, y Siroko TV". Se parte por comas, por " y " y por " e "
-    a la vez, y se tira lo que no sea un canal.
+    a la vez.
+
+    TODO trozo tiene que estar en la lista blanca. Si UNO solo no se reconoce,
+    se descarta LA LÍNEA ENTERA y se devuelve []. No se publica la mitad: si el
+    texto no es el que esperamos, no sabemos qué estamos leyendo, y en ese caso
+    lo correcto es que el partido se quede con lo que tenía y marcado como
+    probable.
 
     Se devuelve en el orden en que lo escribe la FEB, sin repetidos.
     """
     if not texto:
         return []
-    trozos = re.split(r",|\s+y\s+|\s+e\s+|/|\+(?=\s*[A-ZÁÉÍÓÚ])", texto)
+    trozos = re.split(r",|;|\s+y\s+|\s+e\s+|/|\+(?=\s*[A-ZÁÉÍÓÚ])", texto)
     salida: list = []
     for t in trozos:
-        n = _bonito(t)
-        if not n or _norm(n) in _NO_ES_CANAL:
+        bruto = (t or "").strip(" .;:*")
+        if not bruto:
             continue
-        if n not in salida:
+        clave = _norm(bruto)
+        if clave in _RESTOS:
+            continue
+        if clave not in _NOMBRES and clave not in _CANALES:
+            logger.warning(
+                "canales_feb: %r no está en la lista blanca de canales; "
+                "se descarta la línea entera (%r)", bruto, texto,
+            )
+            return []
+        n = _bonito(bruto)
+        if n and n not in salida:
             salida.append(n)
     return salida
 
@@ -244,7 +294,9 @@ _RUIDO = {
     # contra los 18 equipos de la liga el 16/12/2026.
     "fundacion", "fundacio", "grupo", "grup",
     "de", "del", "la", "el", "los", "las",
-    "baloncesto", "basket", "basquet", "basquetbol", "bàsquet",
+    # "basquet" sin tilde a secas: _norm ya quita los acentos, así que poner
+    # "bàsquet" aquí era una clave inalcanzable.
+    "baloncesto", "basket", "basquet", "basquetbol",
     "femenino", "femenina", "femeni", "femenines", "fem", "femeninas",
     "women", "womens", "feminas", "femenin",
     "d", "r", "s", "y", "e",
@@ -268,6 +320,27 @@ _DEBILES = {
 }
 
 
+# Marcas de FILIAL. No identifican al club, pero sí distinguen a dos equipos
+# del mismo club que juegan en la misma competición: "Movistar Estudiantes" no
+# es "Movistar Estudiantes B". Tienen que coincidir en los dos lados o en
+# ninguno.
+#
+# Faltaban en la primera versión, copiadas a medias de canales_laliga.py.
+# Comprobado: sin esto, _casa("Estudiantes", "Movistar Estudiantes B") daba
+# True, y en Segunda FEB los filiales son habituales.
+#
+# "B" y "II" significan lo mismo y se tratan igual: TheSportsDB escribe una
+# cosa y la FEB otra para el mismo filial.
+_FILIAL = {"b", "ii", "c", "iii", "junior", "juvenil", "promesas"}
+
+_FILIAL_IGUALES = {"ii": "b", "iii": "c"}
+
+
+def _marcas(tokens: set) -> set:
+    """Marcas de filial de un nombre, con los sinónimos unificados."""
+    return {_FILIAL_IGUALES.get(t, t) for t in tokens & _FILIAL}
+
+
 def _tokens(nombre: str) -> set:
     """Palabras con valor identificativo de un nombre de equipo."""
     return {p for p in _norm(nombre).split() if p and p not in _RUIDO}
@@ -276,7 +349,10 @@ def _tokens(nombre: str) -> set:
 def _casa(nuestro: str, suyo: str) -> bool:
     """¿Son el mismo equipo?
 
-    Dos condiciones, y las dos hacen falta:
+    Tres condiciones, y las tres hacen falta:
+
+      0. Las marcas de filial coinciden exactamente. "Movistar Estudiantes" no
+         es "Movistar Estudiantes B", aunque compartan "estudiantes".
 
       1. Los tokens identificativos de uno están TODOS dentro de los del otro.
          Subconjunto, no intersección. Así "Hozono Global Jairis"
@@ -296,55 +372,121 @@ def _casa(nuestro: str, suyo: str) -> bool:
         b = set(_norm(suyo).split())
     if not a or not b:
         return False
-    if not (a <= b or b <= a):
+    if _marcas(a) != _marcas(b):
         return False
-    menor = a if len(a) <= len(b) else b
-    if a != b and menor <= _DEBILES:
+    fuertes_a, fuertes_b = a - _FILIAL, b - _FILIAL
+    if not fuertes_a or not fuertes_b:
+        return False
+    if not (fuertes_a <= fuertes_b or fuertes_b <= fuertes_a):
+        return False
+    menor = fuertes_a if len(fuertes_a) <= len(fuertes_b) else fuertes_b
+    if fuertes_a != fuertes_b and menor <= _DEBILES:
         return False
     return True
 
 
+# Cuántos días alrededor de hoy puede cubrir la previa que hemos descargado.
+# Se usa para los partidos cuya entrada de parrilla no trae fecha, que son
+# todos los de Segunda FEB (la FEB no pone encabezado de día ahí).
+_VENTANA_DIAS = 8
+
+
+def _misma_fecha(entrada: dict, fecha, hoy) -> bool:
+    """¿La entrada de la parrilla puede ser de un partido de `fecha`?
+
+    ESTA ES LA COMPROBACIÓN QUE FALTABA Y QUE MÁS DAÑO HACÍA.
+
+    La parrilla que descargamos es SIEMPRE la de la jornada en curso. Pero el
+    sitio sirve partidos de cualquier fecha: /partido/{slug}-YYYY-MM-DD pide
+    los partidos de ese día, y esas páginas están indexadas. Sin comparar
+    fechas, la parrilla de esta semana se aplicaba también a partidos de hace
+    meses.
+
+    Y no era un riesgo teórico: en una liga de ida y vuelta, cada partido de la
+    jornada en curso es la INVERSA exacta de uno ya jugado. La regla del orden
+    invertido, que existe porque la FEB y TheSportsDB no se ponen de acuerdo en
+    quién es local, emparejaba precisamente ese. Comprobado:
+
+        Leganés-Estudiantes del 12/12 (de la previa)
+        contra Estudiantes-Leganés del 04/10 (ya jugado)
+        -> antes devolvía los canales del 12/12, y CONFIRMADO.
+
+    Es decir: cada semana se reescribían una docena de páginas de partidos ya
+    jugados con los canales de la jornada en curso, afirmándolos.
+
+    Cuando la entrada no trae fecha (Segunda FEB), no hay nada que comparar, y
+    lo único que se puede exigir es que el partido caiga cerca de hoy, porque
+    la previa descargada es la última publicada. Un partido de hace meses no
+    puede estar en ella.
+    """
+    suya = entrada.get("fecha")
+    if suya is not None:
+        return fecha == suya
+    if fecha is None:
+        return False
+    return abs((fecha - hoy).days) <= _VENTANA_DIAS
+
+
 def busca_canales(parrilla: list, local: str, visitante: str,
-                  fecha=None) -> list:
+                  fecha=None, hora=None, hoy=None) -> list:
     """Canales de ESTE partido dentro de la parrilla de la jornada.
 
-    `fecha` es un datetime.date (o None). Si se pasa, habilita la regla de un
-    solo lado, que es la que da la mayor parte de la cobertura; ver la
-    cabecera del módulo.
+    `fecha` es un datetime.date en hora de España y `hora` una cadena "HH:MM",
+    también española. Las dos pueden ser None, pero sin `fecha` no se asigna
+    nada: ver _misma_fecha.
+
+    `hoy` se inyecta solo para poder probar la ventana.
 
     Devuelve [] si no hay UNA coincidencia y solo una.
     """
     partidos = parrilla or []
+    hoy = hoy or _dt.date.today()
+
+    if fecha is None:
+        # Sin fecha no se puede comprobar que la parrilla hable de ESTE
+        # partido y no de su vuelta. Antes se asignaba igual.
+        return []
+
+    posibles = [p for p in partidos if _misma_fecha(p, fecha, hoy)]
 
     # Regla 1: casan los dos equipos, en el mismo orden.
     candidatas = [
-        p for p in partidos
+        p for p in posibles
         if _casa(local, p["local"]) and _casa(visitante, p["visitante"])
     ]
 
-    # Y al revés. Es seguro porque la parrilla es una jornada: si A-B no casa
-    # pero B-A sí, es el mismo encuentro visto al revés, no otro. Pasó en
+    # Y al revés. Es seguro DENTRO de la misma fecha: si A-B no casa pero B-A
+    # sí, es el mismo encuentro visto al revés, no la vuelta. Pasó en
     # producción con LaLiga el 16/12/2026 y no hay motivo para que la FEB y
     # TheSportsDB se pongan más de acuerdo que ESPN y LaLiga.
     if not candidatas:
         candidatas = [
-            p for p in partidos
+            p for p in posibles
             if _casa(visitante, p["local"]) and _casa(local, p["visitante"])
         ]
+        if len(candidatas) == 1:
+            logger.info(
+                "canales_feb: %s vs %s casa INVERTIDO con %s vs %s (%s)",
+                local, visitante,
+                candidatas[0]["local"], candidatas[0]["visitante"], fecha,
+            )
 
-    # Regla 2: un solo lado, con fecha, y única.
-    if not candidatas and fecha is not None:
+    # Regla 2: un solo lado. Además de la fecha se exige la HORA, que antes se
+    # parseaba y se tiraba. Con los nombres patrocinados de la FEB esta regla
+    # da la mayor parte de la cobertura, así que conviene estrecharla todo lo
+    # que se pueda sin perderla.
+    if not candidatas:
         por_lado = [
-            p for p in partidos
-            if p.get("fecha") == fecha
+            p for p in posibles
+            if (hora is None or p.get("hora") is None or p["hora"] == hora)
             and (_casa(local, p["local"]) or _casa(visitante, p["visitante"]))
         ]
         if len(por_lado) == 1:
             candidatas = por_lado
             logger.info(
-                "canales_feb: %s vs %s casa por un lado con %s vs %s (%s)",
+                "canales_feb: %s vs %s casa por un lado con %s vs %s (%s %s)",
                 local, visitante,
-                por_lado[0]["local"], por_lado[0]["visitante"], fecha,
+                por_lado[0]["local"], por_lado[0]["visitante"], fecha, hora,
             )
         elif len(por_lado) > 1:
             logger.warning(
@@ -452,9 +594,16 @@ _RE_PARTIDO = re.compile(
     r"^\s*[-*•]?\s*(.+?)\s+vs\.?\s+(.+?)\s*"
     r"\(\s*(?:[LMXJVSD]{1,2}\s*[-–]\s*)?"
     r"(\d{1,2})[:.h]\s*(\d{2})\s*h?\.?\s*\)\s*\*?\s*"
-    r"[|–—-]\s*(.+?)\s*$",
+    r"[|–—·]\s*(.+?)\s*$",
     re.I,
 )
+# El separador NO puede ser un guion simple. Con "-" aceptado, esta línea de
+# prosa pasaba por partido:
+#
+#   - El Palencia vs Gipuzkoa (21:00h) - un duelo de rivales directos
+#
+# y publicaba "un duelo de rivales directos" como canal confirmado.
+# Comprobado el 16/12/2026. Las tres ligas usan "|".
 
 
 def _limpia_markdown(s: str) -> str:
@@ -498,19 +647,30 @@ def parsea(cuerpo: str, hoy=None) -> list:
             lista = canales_de_texto(canales)
             if not lista:
                 continue
+            try:
+                reloj = f"{int(hh):02d}:{int(mm):02d}"
+            except ValueError:
+                reloj = None
             salida.append({
                 "local": local.strip(" .;:"),
                 "visitante": visita.strip(" .;:"),
                 "fecha": fecha,
+                # La hora la usa busca_canales para estrechar la regla de un
+                # solo lado. En la primera versión se parseaba y se tiraba.
+                "hora": reloj,
                 "canales": [{"channel": c, "url": None} for c in lista],
             })
             continue
 
-        # Un encabezado de día es una línea CORTA que es casi solo la fecha.
-        # El filtro de longitud importa: la prosa del artículo dice cosas como
-        # "será el domingo a las 12:00 horas" y eso no es un encabezado.
-        d = _RE_DIA.search(linea)
-        if d and len(linea) <= 60:
+        # Un encabezado de día EMPIEZA por el nombre del día. Esa es la
+        # diferencia con la prosa, y es mucho mejor criterio que la longitud:
+        # con el filtro de longitud anterior, un encabezado real de 62
+        # caracteres —"Domingo 13 de diciembre de 2026 (horarios sujetos a
+        # cambios):"— se descartaba y los partidos de debajo se quedaban con
+        # la fecha del día anterior, o sin ninguna. Y la prosa nunca empieza
+        # por el día: dice "El choque será el domingo a las 12:00 horas".
+        d = _RE_DIA.match(linea)
+        if d:
             dia, mes, anio = d.groups()
             num = _MESES.get(_norm(mes))
             if num:
@@ -555,24 +715,25 @@ def _edicion(html: str, feb_slug: str) -> str:
 
 
 def _ultima_previa(html: str, feb_slug: str) -> str:
-    """Slug del artículo de previa de la jornada más alta que haya.
+    """Slug de la previa más reciente de la portada de noticias.
 
-    La más alta y no la primera de la lista: el orden de la portada de
-    noticias mezcla crónicas y previas, y la crónica de la jornada 12 se
-    publica antes que la previa de la 13.
+    La PRIMERA que aparece, no la del número de jornada más alto.
+
+    La primera versión cogía la jornada más alta, razonando que la crónica de
+    la 12 se publica antes que la previa de la 13. El razonamiento no hacía
+    falta —entre PREVIAS, la primera del listado ya es la más reciente, porque
+    la portada va por fecha descendente— y abría un agujero: cualquier enlace
+    de archivo de una temporada anterior ("previa-j-30-...") ganaba por ser un
+    número mayor. Comprobado: con ese enlace en el HTML, devolvía la del año
+    pasado, y entonces la regla del orden invertido emparejaba la vuelta de
+    hace una temporada.
     """
-    vistos: dict[int, str] = {}
     patron = rf'/{re.escape(feb_slug)}/noticias/(previa-j-(\d+)-[a-z0-9\-]+)'
-    for slug, jornada in re.findall(patron, html or "", re.I):
-        try:
-            n = int(jornada)
-        except ValueError:
-            continue
-        if n not in vistos:
-            vistos[n] = slug
-    if not vistos:
+    m = re.search(patron, html or "", re.I)
+    if not m:
         return ""
-    return vistos[max(vistos)]
+    logger.info("canales_feb: previa de %s -> jornada %s", feb_slug, m.group(2))
+    return m.group(1)
 
 
 async def _cuerpo(edicion: str, slug: str) -> str:
@@ -631,8 +792,11 @@ async def canales_de_liga(liga_slug: str) -> list:
     if not feb:
         return []
 
-    if liga_slug in _cache:
-        return _cache[liga_slug]
+    # .get y no `in` + []: es un TTLCache y la entrada puede caducar entre las
+    # dos líneas, lo que lanzaría KeyError.
+    guardado = _cache.get(liga_slug)
+    if guardado is not None:
+        return guardado
 
     if liga_slug not in _calentando:
         _calentando.add(liga_slug)
@@ -698,7 +862,16 @@ async def _rellena(liga_slug: str, feb: str) -> list:
     # la función de servidor deja de valer tras un redespliegue de la FEB.
     if not cuerpo:
         try:
-            cuerpo = await _pide(f"{_BASE}/{feb}/noticias/{slug}")
+            html = await _pide(f"{_BASE}/{feb}/noticias/{slug}")
+            # Hay que partir por bloques ANTES de limpiar las etiquetas. El
+            # HTML viene minificado, con varios <li> en la misma línea física,
+            # y parsea() trabaja línea a línea: sin esto, el `.+?` final del
+            # regex se tragaba el partido siguiente y lo publicaba como canal
+            # del anterior. Comprobado el 16/12/2026.
+            cuerpo = "\n".join(
+                re.split(r"</(?:li|p|div|br|h[1-6])\s*>|<br\s*/?>", html,
+                         flags=re.I)
+            )
             logger.info("canales_feb: %s va por el respaldo de HTML",
                         liga_slug)
         except Exception as e:

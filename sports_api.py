@@ -1999,10 +1999,27 @@ async def parse_espn_events_enriched(
         # una función pura y por tanto se puede probar sin levantar la app.
         if parrilla_laliga:
             try:
+                from zoneinfo import ZoneInfo as _ZI
                 from canales_laliga import busca_canales as _busca_laliga
                 from canales_laliga import aplica as _aplica_laliga
+                # La fecha, en hora de España: sin ella no se asigna nada.
+                # Ver canales_laliga.busca_canales — la parrilla es la de la
+                # jornada en curso y el sitio sirve partidos de cualquier día.
+                _fecha_es = None
+                _bruta = _date_override or ev.get("date", "")
+                if _bruta:
+                    try:
+                        _t = datetime.fromisoformat(
+                            _bruta.replace("Z", "+00:00")
+                        )
+                        if _t.tzinfo is None:
+                            _t = _t.replace(tzinfo=timezone.utc)
+                        _fecha_es = _t.astimezone(_ZI("Europe/Madrid")).date()
+                    except Exception:
+                        _fecha_es = None
                 _oficiales = _busca_laliga(
-                    parrilla_laliga, home["name"], away["name"]
+                    parrilla_laliga, home["name"], away["name"],
+                    fecha=_fecha_es,
                 )
                 broadcasts, channels_confirmed = _aplica_laliga(
                     broadcasts, _oficiales, channels_confirmed, CHANNEL_ALIASES
@@ -2439,10 +2456,25 @@ async def parse_sportsdb_standalone_events(
         # a True si no queda ningún canal inventado dentro.
         if parrilla_laliga:
             try:
+                from zoneinfo import ZoneInfo as _ZI
                 from canales_laliga import busca_canales as _busca_laliga
                 from canales_laliga import aplica as _aplica_laliga
+                # Misma comprobación de fecha que en el camino de ESPN.
+                _fecha_laliga = None
+                if event_timestamp:
+                    try:
+                        _t = datetime.fromisoformat(
+                            event_timestamp.replace("Z", "+00:00")
+                        )
+                        if _t.tzinfo is None:
+                            _t = _t.replace(tzinfo=timezone.utc)
+                        _fecha_laliga = _t.astimezone(
+                            _ZI("Europe/Madrid")).date()
+                    except Exception:
+                        _fecha_laliga = None
                 _oficiales = _busca_laliga(
-                    parrilla_laliga, home_name, away_name
+                    parrilla_laliga, home_name, away_name,
+                    fecha=_fecha_laliga,
                 )
                 broadcasts, channels_confirmed = _aplica_laliga(
                     broadcasts, _oficiales, channels_confirmed, CHANNEL_ALIASES
@@ -2472,6 +2504,7 @@ async def parse_sportsdb_standalone_events(
                 from canales_feb import busca_canales as _busca_feb
                 from canales_feb import aplica as _aplica_feb
                 _fecha_es = None
+                _hora_es = None
                 if event_timestamp:
                     try:
                         _t = datetime.fromisoformat(
@@ -2479,11 +2512,18 @@ async def parse_sportsdb_standalone_events(
                         )
                         if _t.tzinfo is None:
                             _t = _t.replace(tzinfo=timezone.utc)
-                        _fecha_es = _t.astimezone(_ZI("Europe/Madrid")).date()
+                        _es = _t.astimezone(_ZI("Europe/Madrid"))
+                        _fecha_es = _es.date()
+                        _hora_es = _es.strftime("%H:%M")
                     except Exception:
                         _fecha_es = None
+                        _hora_es = None
+                # Sin fecha no se asigna nada, y es a propósito: la parrilla
+                # es la de la jornada en curso y el sitio sirve partidos de
+                # cualquier día. Ver canales_feb._misma_fecha.
                 _oficiales = _busca_feb(
-                    parrilla_feb, home_name, away_name, fecha=_fecha_es
+                    parrilla_feb, home_name, away_name,
+                    fecha=_fecha_es, hora=_hora_es,
                 )
                 broadcasts, channels_confirmed = _aplica_feb(
                     broadcasts, _oficiales, channels_confirmed, CHANNEL_ALIASES

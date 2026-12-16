@@ -350,19 +350,59 @@ def aplica(broadcasts: list, oficiales: list, confirmado: bool,
     return salida, confirmado
 
 
-def busca_canales(parrilla: list, local: str, visitante: str) -> list:
+# Cuántos días alrededor de hoy puede cubrir la parrilla descargada, para las
+# entradas cuyo `date` no se pudo leer.
+_VENTANA_DIAS = 8
+
+
+def _misma_fecha(entrada: dict, fecha, hoy) -> bool:
+    """¿La entrada de la parrilla puede ser de un partido de `fecha`?"""
+    suya = entrada.get("fecha")
+    if suya is not None:
+        return fecha == suya
+    return abs((fecha - hoy).days) <= _VENTANA_DIAS
+
+
+def busca_canales(parrilla: list, local: str, visitante: str,
+                  fecha=None, hoy=None) -> list:
     """Canales de ESTE partido dentro de la parrilla de la jornada.
 
     Devuelve [] si no hay UNA coincidencia y solo una. Se exige:
 
+      · que el partido sea de la MISMA FECHA que la entrada de la parrilla;
       · que casen los dos equipos, y en el mismo orden (local con local): si
         solo casa uno, podría ser otro partido del mismo equipo;
       · que no haya dos entradas candidatas. Si la parrilla ofrece dos, el
         emparejamiento es ambiguo y no se puede afirmar ninguna. Preferimos
         quedarnos sin canal a poner el del partido de al lado.
+
+    LO DE LA FECHA ES UN ARREGLO, Y DE LOS GORDOS (16/12/2026)
+    ---------------------------------------------------------
+    La parrilla que se descarga es SIEMPRE la de la jornada en curso. Pero el
+    sitio sirve partidos de cualquier fecha: la portada acepta ?date=YYYYMMDD,
+    /canal/{slug} también, y _res_terminados pide los días anteriores para los
+    resultados. Sin comparar fechas, la parrilla de esta semana se aplicaba
+    igual a partidos de hace meses.
+
+    Y en una liga de ida y vuelta eso no es un caso raro, es la norma: cada
+    partido de la jornada en curso es la INVERSA exacta de uno ya jugado, y la
+    regla del orden invertido de más abajo emparejaba justo ese. Cada semana se
+    reescribía una docena de páginas de partidos antiguos —indexadas— con los
+    canales de la jornada en curso, y marcadas como confirmadas.
+
+    Lo encontró una revisión del módulo hermano, canales_feb.py, donde el
+    mismo fallo estaba recién escrito.
     """
+    import datetime as _dt
+    hoy = hoy or _dt.date.today()
+    if fecha is None:
+        # Sin fecha no se puede comprobar que la parrilla hable de ESTE
+        # partido y no de su vuelta.
+        return []
+    posibles = [p for p in (parrilla or []) if _misma_fecha(p, fecha, hoy)]
+
     candidatas = [
-        p for p in (parrilla or [])
+        p for p in posibles
         if _casa(local, p["local"]) and _casa(visitante, p["visitante"])
     ]
 
@@ -379,7 +419,7 @@ def busca_canales(parrilla: list, local: str, visitante: str) -> list:
     # Se sigue exigiendo que haya una sola candidata.
     if not candidatas:
         candidatas = [
-            p for p in (parrilla or [])
+            p for p in posibles
             if _casa(visitante, p["local"]) and _casa(local, p["visitante"])
         ]
         if len(candidatas) == 1:
@@ -543,9 +583,28 @@ async def _rellena(liga_slug: str, competicion: str) -> list:
                     nombres.append(n)
             if not nombres:
                 continue
+            # La fecha, en hora de ESPAÑA. Es lo que permite comprobar que la
+            # parrilla habla de este partido y no de su vuelta; ver
+            # busca_canales. El JSON la da en UTC ("2026-12-12T15:15:00+00:00")
+            # y un partido de las 21:00 en Madrid son las 20:00 UTC del mismo
+            # día en invierno, pero en verano uno de las 00:30 cae en el día
+            # anterior en UTC: hay que convertir, no cortar la cadena.
+            fecha_es = None
+            bruta = (p.get("date") or "").strip()
+            if bruta:
+                try:
+                    from datetime import datetime as _dtc, timezone as _tz
+                    from zoneinfo import ZoneInfo as _ZI
+                    _t = _dtc.fromisoformat(bruta.replace("Z", "+00:00"))
+                    if _t.tzinfo is None:
+                        _t = _t.replace(tzinfo=_tz.utc)
+                    fecha_es = _t.astimezone(_ZI("Europe/Madrid")).date()
+                except Exception:
+                    fecha_es = None
             salida.append({
                 "local": local,
                 "visitante": visita,
+                "fecha": fecha_es,
                 "canales": [{"channel": n, "url": None} for n in nombres],
             })
         except Exception:
