@@ -279,24 +279,17 @@
     <a href="/hockey-hoy" class="sport-pill {% if sport_key == 'hockey' %}active{% endif %}">Hockey</a>
 </div>
 
-<!-- Affiliate Banner -->
-{% for key, aff in affiliates.items() %}
-{% if loop.first %}
-<div class="promo-banner">
-    <div class="promo-banner-inner">
-        <div class="promo-left">
-            <div style="font-size:1.5rem">{{ sport_emoji }}</div>
-            <div>
-                <div class="promo-title">Apuestas de {{ sport_display }} hoy</div>
-                <div class="promo-sub">Las mejores cuotas en {{ aff.name }}</div>
-                <div class="promo-tiny">+18 solo responsablemente</div>
-            </div>
-        </div>
-        <a href="/go/{{ key }}?s=web" target="_blank" rel="sponsored nofollow noopener" class="promo-cta" data-affiliate="{{ key }}">Apostar ahora &#8599;</a>
-    </div>
-</div>
-{% endif %}
-{% endfor %}
+{#- ══ BANNER DE APUESTAS: RETIRADO EL 16/12/2026 ══
+
+    El gemelo del que había en /liga/: decía "Apuestas de {deporte} hoy".
+    Se va por lo mismo y el porqué completo está escrito en league.html.
+
+    En resumen: nadie lo usaba, no consta que el enlace de afiliado pague
+    —aterriza en la web de la casa de apuestas sin ningún identificador
+    nuestro— y estaba en una página de consulta, no de apuestas.
+
+    Las apuestas siguen en /casinos y /pronosticos-hoy.
+-#}
 
 <!-- Games grouped by league -->
 <main class="main">

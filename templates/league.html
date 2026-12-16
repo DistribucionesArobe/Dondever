@@ -540,24 +540,35 @@
     <a href="/liga/nascar" class="league-link {% if league_slug == 'nascar' %}active{% endif %}">NASCAR</a>
 </div>
 
-<!-- Affiliate Banner (geo-targeted) -->
-{# Sin competencia activa no hay nada que apostar: ofrecerlo es ruido
-   y además delata que la página no sabe que el torneo terminó. #}
-{% if affiliates.jubilee and not liga_inactiva %}
-<div class="promo-banner" data-geo="mx">
-    <div class="promo-banner-inner">
-        <div class="promo-left">
-            <div style="font-size:1.5rem">{{ emoji }}</div>
-            <div>
-                <div class="promo-title">&iquest;Quieres apostar en {{ league_name }}?</div>
-                <div class="promo-sub">Las mejores cuotas en {{ affiliates.jubilee.name }}</div>
-                <div class="promo-tiny">+18 solo responsablemente</div>
-            </div>
-        </div>
-        <a href="/go/jubilee?s=league" target="_blank" rel="sponsored nofollow noopener" class="promo-cta" data-affiliate="jubilee">Apostar ahora &#8599;</a>
-    </div>
-</div>
-{% endif %}
+{#- ══ BANNER DE APUESTAS: RETIRADO EL 16/12/2026 ══
+
+    Decía "¿Quieres apostar en {liga}? Las mejores cuotas en Jubilee" con un
+    botón "Apostar ahora" a /go/jubilee?s=league.
+
+    POR QUÉ SE VA:
+
+    1. Nadie lo usa. Esa es la razón principal y la dio el dueño del sitio.
+
+    2. No consta que pague. Seguido hasta el final ese mismo día,
+       /go/jubilee?s=league aterriza en https://www.jubilee.mx/deportes SIN
+       ningún parámetro. El `iclid` que aparece en la barra lo genera el
+       JavaScript de Jubilee al cargar, no viaja desde nuestro enlace. Un
+       programa de afiliados normal manda a un dominio de seguimiento o al
+       menos lleva un identificador en la URL. Puede que Jubilee atribuya
+       por dominio de referencia —algunos lo hacen— pero no está demostrado.
+
+    3. Ocupa espacio donde más duele. Aparecía en /liga/, que es página de
+       consulta: alguien que entra a ver a qué hora juega su equipo se
+       encontraba una invitación a apostar antes que los partidos. Medido el
+       16/12/2026, en una sola pantalla de /liga/segunda había SIETE cosas
+       pidiendo algo: este banner, el aviso de notificaciones, la barra de
+       instalar, el botón "Instalar" de la cabecera, el flotante de
+       WhatsApp y dos anuncios de AdSense.
+
+    Las apuestas siguen en /casinos y /pronosticos-hoy, que es donde el
+    lector va buscando eso y el banner no desentona. Si algún día se
+    confirma que el enlace paga, el sitio para reponerlo es ese, no aquí.
+-#}
 {#
   Aquí iba un segundo banner, data-geo="us", que apuntaba a /go/betsson?s=league.
 
