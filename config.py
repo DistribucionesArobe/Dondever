@@ -2681,6 +2681,21 @@ CHANNEL_ALIASES = {
     # copiar material, ponerlo a disposición del público ni utilizarlo con
     # fines comerciales". Es exactamente el caso que prohíbe video_embeds.py.
     "BalONcesto TV":     {"name": "BalONcesto TV", "country": "ES", "type": "streaming"},
+    # Siroko TV — la plataforma donde la FEB emite la LF Endesa.
+    #
+    # VERIFICADO EN FUENTE PRIMARIA el 16/12/2026, abriendo siroko.com/tv:
+    #   · "LF Endesa 2026/27 | Full Games Free to Watch".
+    #   · "Watch every game of Spain's top women's basketball league for free."
+    #   · En /tv/lfendesa no aparece ni "subscribe", ni "premium", ni precio.
+    #   · El enlace sale de la propia FEB (feb.es, artículo 106659).
+    #
+    # Se queda en "streaming" y NO en "free" a propósito: la plataforma tiene
+    # un botón de "Sign in" y NO he comprobado que un partido arranque sin
+    # cuenta. "free" la metería en "Gratis hoy", y si hiciera falta
+    # registrarse sería prometer de más. Promoverla a "free" en cuanto se
+    # confirme la reproducción sin cuenta.
+    "Siroko TV":         {"name": "Siroko TV", "country": "ES", "type": "streaming"},
+    "SirokoTV":          {"name": "Siroko TV", "country": "ES", "type": "streaming"},
     "MLB.TV": {"name": "MLB.TV", "country": "LATAM", "type": "streaming"},
     "NBA League Pass": {"name": "NBA League Pass", "country": "LATAM", "type": "streaming"},
 }

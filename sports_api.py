@@ -2181,6 +2181,23 @@ async def parse_sportsdb_standalone_events(
     except Exception as e:
         logger.warning("canales_laliga no disponible: %s", e)
 
+    # Primera FEB, Segunda FEB y Liga Femenina Endesa. Las tres salen de
+    # TheSportsDB, que no trae canal, asi que hasta ahora todo lo que
+    # serviamos venia de DEFAULT_LEAGUE_CHANNELS, o sea de una estimacion por
+    # liga. Ver canales_feb.py: el canal por partido vive en el articulo de
+    # previa semanal de la federacion.
+    #
+    # Aqui va UN solo enganche y no dos, al reves que con LaLiga: ninguna de
+    # las tres pasa por parse_espn_events_enriched.
+    parrilla_feb: list = []
+    try:
+        from canales_feb import COMPETICIONES as _COMP_FEB
+        if league_slug in _COMP_FEB:
+            from canales_feb import canales_de_liga as _liga_feb
+            parrilla_feb = await _liga_feb(league_slug)
+    except Exception as e:
+        logger.warning("canales_feb no disponible: %s", e)
+
     # TheSportsDB indexes by UTC date, but we query by MX date.
     # A 9 PM MX game = 3 AM UTC next day, so we must also check the next
     # UTC day and filter by the event's local dateEvent.
@@ -2434,6 +2451,47 @@ async def parse_sportsdb_standalone_events(
                 # Un fallo aquí no puede tumbar la liga entera: el partido se
                 # queda exactamente como estaba.
                 logger.warning("canales_laliga: %s", e)
+
+        # ── Canal oficial de la FEB (Primera, Segunda y LF Endesa) ──
+        #
+        # Igual que el de LaLiga: va DESPUÉS de los defaults porque aplica()
+        # necesita verlos para retirar los españoles inventados, y las reglas
+        # de la mezcla viven en canales_feb.aplica(), que es pura y se prueba
+        # sin levantar la app.
+        #
+        # Lo propio de aquí es la FECHA. La FEB escribe los nombres
+        # PATROCINADOS ("Meins Avenida") y nosotros tenemos los del club
+        # ("CB Avenida Women"), así que emparejar por los dos equipos falla la
+        # mitad de las veces. Con la fecha se puede emparejar por un solo lado
+        # sin riesgo: en una jornada cada equipo juega una vez. Se calcula en
+        # hora de ESPAÑA, no de México, porque la jornada que publica la FEB
+        # está en su calendario, no en el nuestro.
+        if parrilla_feb:
+            try:
+                from zoneinfo import ZoneInfo as _ZI
+                from canales_feb import busca_canales as _busca_feb
+                from canales_feb import aplica as _aplica_feb
+                _fecha_es = None
+                if event_timestamp:
+                    try:
+                        _t = datetime.fromisoformat(
+                            event_timestamp.replace("Z", "+00:00")
+                        )
+                        if _t.tzinfo is None:
+                            _t = _t.replace(tzinfo=timezone.utc)
+                        _fecha_es = _t.astimezone(_ZI("Europe/Madrid")).date()
+                    except Exception:
+                        _fecha_es = None
+                _oficiales = _busca_feb(
+                    parrilla_feb, home_name, away_name, fecha=_fecha_es
+                )
+                broadcasts, channels_confirmed = _aplica_feb(
+                    broadcasts, _oficiales, channels_confirmed, CHANNEL_ALIASES
+                )
+            except Exception as e:
+                # Un fallo aquí no puede tumbar la liga entera: el partido se
+                # queda exactamente como estaba.
+                logger.warning("canales_feb: %s", e)
 
         # Sort: free TV first, cable, streaming last
         def _ch_sort(b):
