@@ -105,7 +105,8 @@ def main():
     fallos += prueba_cache_negativa()
     fallos += prueba_calienta_de_verdad()
     fallos += prueba_confirmado_no_se_regala()
-    fallos += prueba_liga_f_no_se_promete()
+    fallos += prueba_liga_f_enganchada()
+    fallos += prueba_liga_f_empareja()
     fallos += prueba_orden_invertido()
 
     print("\n".join("MAL " + x for x in fallos) if fallos else "TODO BIEN")
@@ -416,16 +417,86 @@ def prueba_confirmado_no_se_regala():
     return fallos
 
 
-def prueba_liga_f_no_se_promete():
-    """Liga F no esta enganchada: no debe anunciarse como si lo estuviera."""
+def prueba_liga_f_enganchada():
+    """Liga F va por OTRO camino del codigo: hay que comprobar los dos.
+
+    la-liga y segunda las procesa parse_espn_events_enriched; liga-f la
+    procesa parse_sportsdb_standalone_events, porque se resuelve con
+    TheSportsDB. Si el enganche solo esta en una de las dos funciones, la
+    competicion que falte calienta una cache que nadie consulta y el canal
+    oficial no llega nunca. Eso paso entre el 15 y el 16/12/2026.
+    """
     fallos = []
-    if "liga-f" in cl.COMPETICIONES:
-        fallos.append("liga-f sigue en COMPETICIONES pero su liga no pasa "
-                      "por parse_espn_events_enriched: calentaria una cache "
-                      "que nadie consulta")
+    if "liga-f" not in cl.COMPETICIONES:
+        fallos.append("liga-f no esta en COMPETICIONES")
+
+    try:
+        s = open("sports_api.py", encoding="utf-8").read()
+    except OSError:
+        return fallos + ["no puedo leer sports_api.py"]
+
+    i_espn = s.index("async def parse_espn_events_enriched")
+    i_sdb = s.index("async def parse_sportsdb_standalone_events")
+    for nombre, tramo in (("parse_espn_events_enriched", s[i_espn:i_sdb]),
+                          ("parse_sportsdb_standalone_events", s[i_sdb:])):
+        if "parrilla_laliga" not in tramo:
+            fallos.append("%s no pide la parrilla" % nombre)
+        if "_aplica_laliga" not in tramo:
+            fallos.append("%s no aplica los canales oficiales" % nombre)
+        if tramo.count("canales_de_liga(league_slug)") != 1:
+            fallos.append("%s pide la parrilla %d veces, deberia ser 1"
+                          % (nombre, tramo.count("canales_de_liga(league_slug)")))
     return fallos
 
 
+# Parrilla REAL de Liga F, del __NEXT_DATA__ de laliga.com el 16/12/2026.
+# Fijate en que la liga NO usa marca femenina y nosotros si: ese desajuste
+# dejaba la competicion entera sin emparejar.
+PARRILLA_LIGA_F = [
+    {"local": "Granada Club de Fútbol SAD", "visitante": "RCD Espanyol de Barcelona SAD",
+     "canales": [{"channel": "DAZN", "url": None}]},
+    {"local": "Athletic Club", "visitante": "Real Madrid Club de Fútbol",
+     "canales": [{"channel": "DAZN", "url": None}]},
+    {"local": "Sociedad Deportiva Eibar SAD", "visitante": "Real Sociedad de Fútbol S.A.D.",
+     "canales": [{"channel": "RTVE Play", "url": None}]},
+    {"local": "Logroño United", "visitante": "Sevilla Fútbol Club SAD",
+     "canales": [{"channel": "TELEDEPORTE", "url": None}]},
+    {"local": "Fútbol Club Barcelona", "visitante": "Madrid Club de Fútbol Femenino",
+     "canales": [{"channel": "3cat", "url": None}]},
+    {"local": "Atlético de Madrid Femenino", "visitante": "FC Levante Badalona",
+     "canales": [{"channel": "DAZN", "url": None}]},
+]
+
+
+def prueba_liga_f_empareja():
+    """Nuestros nombres (ESPN) contra los oficiales de Liga F."""
+    fallos = []
+    casos = [
+        ("Athletic Club Women", "Real Madrid Femenino", "DAZN"),
+        ("Eibar Women", "Real Sociedad Femenino", "RTVE Play"),
+        ("Sevilla Women", "Logroño United", "TELEDEPORTE"),   # invertido
+        ("Granada Women", "Espanyol Femení", "DAZN"),
+        ("Atlético Madrid Femenino", "Badalona Women", "DAZN"),
+    ]
+    for local, visita, esperado in casos:
+        r = cl.busca_canales(PARRILLA_LIGA_F, local, visita)
+        if not r:
+            fallos.append("Liga F: %s vs %s no empareja" % (local, visita))
+        elif r[0]["channel"] != esperado:
+            fallos.append("Liga F: %s vs %s -> %s, esperaba %s"
+                          % (local, visita, r[0]["channel"], esperado))
+
+    # El Espanyol lleva "Barcelona" en su nombre oficial: el Barsa no puede
+    # casar con el por esa palabra.
+    if cl._casa("Barcelona Femení", "RCD Espanyol de Barcelona SAD"):
+        fallos.append("Barcelona casa con el Espanyol por la palabra barcelona")
+    if not cl._casa("Barcelona Femení", "Fútbol Club Barcelona"):
+        fallos.append("el Barsa femenino no casa consigo mismo")
+
+    # Y el Real Madrid no puede casar con el Madrid CFF
+    if cl._casa("Real Madrid Femenino", "Madrid Club de Fútbol Femenino"):
+        fallos.append("Real Madrid casa con Madrid CFF")
+    return fallos
 
 
 def prueba_orden_invertido():

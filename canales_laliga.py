@@ -1,4 +1,4 @@
-"""Canales de LaLiga y LaLiga Hypermotion, desde la web de la propia liga.
+"""Canales de LaLiga, Hypermotion y Liga F, desde la web de la propia liga.
 
 QUÉ PROBLEMA RESUELVE
 ---------------------
@@ -26,9 +26,7 @@ LA FUENTE
 ---------
     https://www.laliga.com/laliga-easports/resultados      (la-liga)
     https://www.laliga.com/laliga-hypermotion/resultados   (segunda)
-
-Liga F (futbol-femenino) tiene la misma fuente y funciona, pero todavia NO
-esta enganchada: va por otro camino del codigo. Ver la nota en COMPETICIONES.
+    https://www.laliga.com/futbol-femenino/resultados      (liga-f)
 
 Con `?week=N` para una jornada concreta; sin parámetro, la jornada en curso.
 
@@ -85,20 +83,20 @@ logger = logging.getLogger("dondever.laliga")
 
 
 # Las tres competiciones que publica laliga.com, con el slug que usa el sitio.
-# OJO: "liga-f" NO esta aqui, y no es un olvido.
+# OJO con "liga-f": va por OTRO camino del codigo.
 #
-# Liga F se resuelve con TheSportsDB, no con ESPN, asi que el sitio la
-# procesa en parse_sportsdb_standalone_events y NO en
-# parse_espn_events_enriched, que es donde esta el enganche de este modulo.
-# Ponerla en esta lista no la haria funcionar: solo calentaria una cache que
-# nadie consulta, y haria creer que el canal oficial de Liga F ya se sirve.
+# La-liga y segunda se resuelven con ESPN, asi que las procesa
+# parse_espn_events_enriched. Liga F se resuelve con TheSportsDB y la procesa
+# parse_sportsdb_standalone_events. Por eso el enganche de este modulo esta
+# DUPLICADO en las dos funciones de sports_api.py: no es un descuido.
 #
-# La fuente SI existe y es buena (laliga.com/futbol-femenino/resultados da
-# tdp, RTVE Play, 3cat y DAZN por partido). Falta enganchar el otro camino,
-# con su propia prueba. Hasta entonces, mejor no prometerlo.
+# Estuvo fuera de esta lista entre el 15 y el 16/12/2026, cuando se descubrio
+# que solo habria calentado una cache que nadie consultaba. Vuelve ahora que
+# el segundo enganche existe y esta probado.
 COMPETICIONES = {
     "la-liga": "laliga-easports",
     "segunda": "laliga-hypermotion",
+    "liga-f": "futbol-femenino",
 }
 
 _URL = "https://www.laliga.com/{competicion}/resultados"
@@ -181,27 +179,50 @@ _RUIDO = {
     "futbol", "football", "balompie", "balonpie",
     "esportiva", "esports", "unio", "centre", "union",
     "d", "r", "s", "y", "e",
+    # Marcas de equipo femenino: RUIDO, no marca distintiva.
+    #
+    # Comprobado el 16/12/2026 en laliga.com/futbol-femenino: la liga NO las
+    # usa ("Athletic Club", "Futbol Club Barcelona", "Real Madrid Club de
+    # Futbol") y nosotros si ("Athletic Club Women", "Barcelona Femeni").
+    # Tratarlas como marca, exigiendo que coincidan, dejaba Liga F entera sin
+    # emparejar.
+    #
+    # Y no hay riesgo de confundir el equipo femenino con el masculino: cada
+    # parrilla es de UNA competicion, asi que en la de Liga F todos los
+    # equipos son femeninos y la palabra no distingue a nadie.
+    "femenino", "femenina", "femeni", "femenines", "fem", "femeninas",
+    "women", "womens", "feminas", "femenin",
 }
 
-# Marcas de filial o de equipo femenino. No identifican al club, pero SÍ
-# distinguen a dos equipos del mismo club, así que tienen que coincidir en
-# los dos lados o en ninguno: "Athletic Club" no es "Athletic Club B".
-#
-# ESPN escribe "Women" y "Femení" donde la liga escribe "Femenino": si solo
-# se contempla una de las tres, los dieciséis equipos de Liga F colisionan
-# entre sí.
-# Palabras que comparten demasiados clubes espanoles como para identificar a
-# uno por si solas. No son ruido —"Real Madrid" no es "Atletico de Madrid"—
+# Palabras que comparten demasiados clubes españoles como para identificar a
+# uno por sí solas. No son ruido —"Real Madrid" no es "Atlético de Madrid"—
 # pero tampoco bastan para emparejar por subconjunto.
 _DEBILES = {
     "real", "racing", "madrid", "union", "sporting", "atletico", "athletic",
     "basket", "baloncesto", "futbol",
+    # El Espanyol se llama oficialmente "RCD Espanyol de Barcelona": sin esto,
+    # "Barcelona Femení" casaría con el Espanyol por la palabra "barcelona".
+    # El Barça sigue emparejando porque sus dos conjuntos quedan IGUALES.
+    "barcelona",
 }
 
+# Marcas de FILIAL. No identifican al club, pero si distinguen a dos equipos
+# del mismo club que juegan en la misma competicion: "Athletic Club" no es
+# "Athletic Club B". Por eso tienen que coincidir en los dos lados o en
+# ninguno.
+#
+# "B" y "II" significan lo mismo y se tratan igual: nuestra fuente escribe
+# una cosa y la liga otra para el mismo filial.
 _FILIAL = {
     "b", "ii", "c", "fortuna", "promesas", "juvenil", "castilla", "atletic",
-    "femenino", "femenina", "femeni", "femenines", "fem", "women", "womens",
 }
+
+_FILIAL_IGUALES = {"ii": "b"}
+
+
+def _marcas(tokens: set) -> set:
+    """Marcas de filial de un nombre, con los sinonimos unificados."""
+    return {_FILIAL_IGUALES.get(t, t) for t in tokens & _FILIAL}
 
 
 def _tokens(nombre: str) -> set:
@@ -242,7 +263,7 @@ def _casa(nuestro: str, suyo: str) -> bool:
     if not a or not b:
         return False
 
-    if (a & _FILIAL) != (b & _FILIAL):
+    if _marcas(a) != _marcas(b):
         return False
 
     fuertes_a, fuertes_b = a - _FILIAL, b - _FILIAL

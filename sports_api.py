@@ -2410,6 +2410,31 @@ async def parse_sportsdb_standalone_events(
                         "source": "league_default",
                     })
 
+        # ── Canal oficial de LaLiga (aquí: Liga F) ──
+        #
+        # Va DESPUÉS de los defaults a propósito: aplica() necesita verlos
+        # para poder retirar los españoles inventados que sustituye.
+        #
+        # Las reglas de la mezcla viven en canales_laliga.aplica(), que es
+        # una función pura y por tanto se puede probar sin levantar la app.
+        # Las mismas que en el otro camino: los oficiales se añaden sin
+        # pisar los canales de otros países, y channels_confirmed solo pasa
+        # a True si no queda ningún canal inventado dentro.
+        if parrilla_laliga:
+            try:
+                from canales_laliga import busca_canales as _busca_laliga
+                from canales_laliga import aplica as _aplica_laliga
+                _oficiales = _busca_laliga(
+                    parrilla_laliga, home_name, away_name
+                )
+                broadcasts, channels_confirmed = _aplica_laliga(
+                    broadcasts, _oficiales, channels_confirmed, CHANNEL_ALIASES
+                )
+            except Exception as e:
+                # Un fallo aquí no puede tumbar la liga entera: el partido se
+                # queda exactamente como estaba.
+                logger.warning("canales_laliga: %s", e)
+
         # Sort: free TV first, cable, streaming last
         def _ch_sort(b):
             ct = (b.get("info") or {}).get("type", "cable")
