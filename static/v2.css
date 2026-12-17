@@ -1,10 +1,9 @@
 /* DondeVer 2.0 — hoja del rediseño.
  *
- * TODA regla de este archivo cuelga de html[data-dv-var="b"]. Para la rama de
- * control no aplica ni una, aunque el archivo se descargue igual. Esa es la
- * premisa del experimento: el HTML es idéntico byte a byte en las dos ramas,
- * así que la caché de server.py sigue sirviendo y Googlebot ve lo de siempre.
- * Ver ab.py para el razonamiento completo.
+ * TODA regla cuelga de html[data-dv-var="b"]. Para la rama de control no
+ * aplica ni una, aunque el archivo se descargue igual. Esa es la premisa del
+ * experimento: el HTML es idéntico byte a byte en las dos ramas, así que la
+ * caché de server.py sigue sirviendo y Googlebot ve lo de siempre. Ver ab.py.
  *
  * LO QUE NO SE TOCA DESDE AQUÍ, Y NO ES NEGOCIABLE
  * ------------------------------------------------
@@ -20,17 +19,21 @@
  *    cuelga _estilos_portada.html:1459, que es lo único que impide que el
  *    anuncio automático salga pegado a la cabecera, por delante del logo.
  *
- * 3. Ni display:none, ni visibility:hidden, ni opacity:0, ni position fuera
- *    de pantalla sobre un contenedor de anuncio. Además de falsear la medida,
- *    incumple las políticas de AdSense.
+ * 3. Nada de ocultar o desplazar con selectores posicionales (:nth-child, >,
+ *    *). Podrían alcanzar un contenedor de anuncio sin nombrarlo. _prueba_ab
+ *    lo comprueba.
  *
- * Lo que SÍ se puede: color, tipografía, espaciado, bordes, radios, alturas
- * de cabecera, y reordenar con `order` de flex/grid dentro de un contenedor
- * que no contenga anuncios.
+ * 4. El logotipo no se toca. Solo se ajusta su tamaño.
+ *
+ * SOBRE LOS !important
+ * --------------------
+ * Las plantillas llevan muchos style="" en línea (el macro de canal, los
+ * marcadores, los contadores). Una hoja de sobreescritura no puede ganarles
+ * sin !important. No es dejadez: es la única forma de redecorar sin tocar el
+ * marcado, que es justo lo que mantiene el HTML idéntico entre ramas.
  */
 
 html[data-dv-var="b"] {
-  /* ── Sistema de color ── */
   --dv2-bg: #101722;
   --dv2-surface: #1C2736;
   --dv2-surface-2: #243041;
@@ -39,54 +42,309 @@ html[data-dv-var="b"] {
   --dv2-text: #F4F6FA;
   --dv2-muted: #94A3B8;
   --dv2-border: #334155;
-
-  /* ── Tipografía ──
-   * Manrope para interfaz, Barlow Condensed para horarios y marcadores.
-   * Condensada ocupa menos ancho con el mismo tamaño, que es lo que permite
-   * meter hora y marcador en una tarjeta de 375 px sin recortar el nombre
-   * del equipo. Las dos con fallback del sistema: si la fuente no carga, la
-   * maqueta no salta, y un salto aquí contaminaría el CLS que vamos a medir.
-   */
   --dv2-ui: "Manrope", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --dv2-num: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
 
-  /* ── Medidas ──
-   * 56 + 42 + 40 = 138 px hasta el primer partido, contra los ~280 de hoy.
-   * El 88,6 % del ingreso es móvil: lo que pase en los primeros 150 px de
-   * una pantalla de 375 es la mitad del negocio.
-   */
-  --dv2-h-cabecera: 56px;
-  --dv2-h-deportes: 42px;
-  --dv2-h-fechas: 40px;
-  --dv2-h-navinf: 56px;
-
-  /* ── Alturas reservadas para publicidad ──
-   * Reservar el hueco es lo que mata el salto de maquetación SIN tocar un
-   * solo identificador de AdSense. No es una optimización de diseño: es la
-   * forma de que el CLS no arruine la comparación entre ramas.
-   */
-  --dv2-ad-top: 104px;
-  --dv2-ad-mid: 260px;
-  --dv2-ad-ancla: 54px;
+  background: var(--dv2-bg);
+  color: var(--dv2-text);
+  font-family: var(--dv2-ui);
 }
 
-/* ─────────────────────────────────────────────────────────────────────
- * A partir de aquí van las reglas del rediseño, que se escriben en la
- * Fase 3. Este archivo se despliega vacío de reglas visibles a propósito:
- * así se puede verificar en producción que el mecanismo reparte, que la
- * variante llega a GA4 y que los anuncios NO se mueven, antes de que haya
- * un solo cambio visual que pueda explicar una diferencia de ingresos.
- *
- * Es el orden correcto: primero se demuestra que el instrumento no altera
- * lo que mide, y después se mide.
- * ───────────────────────────────────────────────────────────────────── */
+html[data-dv-var="b"] body {
+  background: var(--dv2-bg);
+  color: var(--dv2-text);
+  font-family: var(--dv2-ui);
+}
 
-/* Aquí había una "marca de verificación" con un ::after sobre el body y un
- * comentario que decía «la lee la prueba con getComputedStyle». No existía tal
- * prueba: _prueba_ab.py no ejecuta JavaScript en ningún sitio. Era código
- * muerto con un comentario que afirmaba una cobertura inexistente, y además
- * un ::after con display:block sí introduce una caja en el flujo.
+/* ── Cabecera ──
+ * Compacta, pero SIN tocar la estructura: .header conserva su clase y su
+ * posición porque de ella cuelga el CSS que contiene el anuncio automático.
+ */
+html[data-dv-var="b"] .header {
+  background: var(--dv2-surface);
+  border-bottom: 1px solid var(--dv2-border);
+  padding-top: 0.45rem;
+  padding-bottom: 0.45rem;
+  min-height: 56px;
+}
+
+html[data-dv-var="b"] .sticky-brand {
+  background: var(--dv2-surface);
+  border-bottom: 1px solid var(--dv2-border);
+}
+
+/* ── Héroe: lo que hoy empuja el primer partido fuera de pantalla ──
+ * El 88,6 % del ingreso es móvil. Lo que pase en los primeros 150 px de una
+ * pantalla de 375 es la mitad del negocio. Aquí no se quita nada: se aprieta.
+ */
+html[data-dv-var="b"] .hero {
+  background: var(--dv2-bg);
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+html[data-dv-var="b"] .hero-inner {
+  padding-top: 0.35rem;
+  padding-bottom: 0.35rem;
+  gap: 0.4rem;
+}
+
+html[data-dv-var="b"] .hero-logo {
+  max-height: 34px;
+  width: auto;
+}
+
+html[data-dv-var="b"] .hero-sub {
+  font-size: 0.72rem;
+  color: var(--dv2-muted);
+  margin: 0.1rem 0 0.25rem;
+  line-height: 1.3;
+}
+
+html[data-dv-var="b"] .hero-search {
+  margin-top: 0.3rem;
+  margin-bottom: 0.3rem;
+}
+
+html[data-dv-var="b"] .search-box {
+  background: var(--dv2-surface-2);
+  border: 1px solid var(--dv2-border);
+  border-radius: 9px;
+}
+
+html[data-dv-var="b"] .search-input {
+  background: transparent;
+  color: var(--dv2-text);
+  font-family: var(--dv2-ui);
+  font-size: 0.86rem;
+}
+
+html[data-dv-var="b"] .country-btn {
+  background: var(--dv2-surface-2);
+  border: 1px solid var(--dv2-border);
+  color: var(--dv2-text);
+  border-radius: 8px;
+}
+
+/* ── Barra de deportes ──
+ * Pasa de tarjetas apiladas a una fila que se desplaza. Es lo que recorta
+ * más altura sin esconder nada: los diez deportes siguen ahí.
+ */
+html[data-dv-var="b"] .sport-cards {
+  gap: 0.35rem;
+  padding: 0.3rem 0.6rem;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  scrollbar-width: none;
+}
+
+html[data-dv-var="b"] .sport-card {
+  background: var(--dv2-surface);
+  border: 1px solid var(--dv2-border);
+  border-radius: 14px;
+  padding: 0.3rem 0.65rem;
+  min-width: 0;
+  min-height: 0;
+  flex: 0 0 auto;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+html[data-dv-var="b"] .sc-emoji {
+  font-size: 0.9rem;
+}
+
+html[data-dv-var="b"] .sc-label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--dv2-muted);
+  white-space: nowrap;
+}
+
+html[data-dv-var="b"] .sc-count {
+  font-family: var(--dv2-num);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--dv2-muted);
+}
+
+/* ── Fechas y filtros ── */
+html[data-dv-var="b"] .date-nav {
+  background: var(--dv2-bg);
+  border-bottom: 1px solid var(--dv2-border);
+  padding: 0.3rem 0.5rem;
+}
+
+html[data-dv-var="b"] .date-tab {
+  font-family: var(--dv2-num);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--dv2-muted);
+  border-radius: 8px;
+}
+
+html[data-dv-var="b"] .dv-tabs {
+  background: var(--dv2-bg);
+  border-bottom: 1px solid var(--dv2-border);
+}
+
+html[data-dv-var="b"] .dv-tab {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--dv2-muted);
+}
+
+html[data-dv-var="b"] .filter-pill {
+  background: var(--dv2-surface) !important;
+  border: 1px solid var(--dv2-border) !important;
+  color: var(--dv2-muted) !important;
+  border-radius: 14px !important;
+  font-size: 0.74rem !important;
+}
+
+/* ── Tarjeta de partido ── */
+html[data-dv-var="b"] .game-card {
+  background: var(--dv2-surface);
+  border: 1px solid var(--dv2-border);
+  border-radius: 11px;
+  box-shadow: none;
+  margin-bottom: 0.55rem;
+}
+
+/* En vivo: un punto y el marcador, NO la tarjeta entera en rojo.
+ * Es un cambio deliberado respecto a lo de hoy: colorear la tarjeta completa
+ * grita, y cuando hay seis partidos en vivo la página entera grita. */
+html[data-dv-var="b"] .game-card.live {
+  background: var(--dv2-surface);
+  border-color: rgba(255, 80, 94, 0.45);
+}
+
+html[data-dv-var="b"] .game-card.final {
+  border-color: var(--dv2-border);
+  opacity: 0.92;
+}
+
+html[data-dv-var="b"] .game-card-league-tag {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--dv2-muted);
+}
+
+html[data-dv-var="b"] .team-name {
+  font-family: var(--dv2-ui);
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--dv2-text);
+}
+
+html[data-dv-var="b"] .team-logo {
+  border-radius: 5px;
+}
+
+/* El marcador en condensada: ocupa menos ancho con el mismo tamaño, que es
+ * lo que permite meter hora y marcador en 375 px sin recortar el nombre
+ * del equipo. */
+html[data-dv-var="b"] .team-score {
+  font-family: var(--dv2-num) !important;
+  font-size: 1.3rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.01em;
+}
+
+html[data-dv-var="b"] .game-card.live .team-score {
+  color: var(--dv2-live) !important;
+}
+
+html[data-dv-var="b"] .live-badge {
+  background: rgba(255, 80, 94, 0.13);
+  border: 1px solid rgba(255, 80, 94, 0.4);
+  color: var(--dv2-live);
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  border-radius: 5px;
+  padding: 2px 7px;
+}
+
+html[data-dv-var="b"] .live-dot {
+  background: var(--dv2-live) !important;
+}
+
+/* ── Los cuatro estados de transmisión ──
+ * Hoy el sitio dice "suele verse" para casi todo. Donde el canal está
+ * confirmado el CTR orgánico es del 30-40 %; donde no, del 5 %. Que se
+ * distingan de un vistazo es el producto, no decoración.
  *
- * Para comprobar que la hoja llegó y que la rama es la B basta con mirar
- * <html data-dv-var="b"> en las herramientas del navegador, que es lo que se
- * va a hacer de todas formas al verificar el despliegue. */
+ * Verde = confirmado y en abierto · gris claro = de paga · azul = streaming
+ * · gris apagado = por confirmar.
+ */
+html[data-dv-var="b"] .channel-tag {
+  font-family: var(--dv2-ui) !important;
+  font-size: 0.72rem !important;
+  font-weight: 700 !important;
+  border-radius: 6px !important;
+  padding: 3px 8px !important;
+  border: 1px solid var(--dv2-border) !important;
+  background: var(--dv2-surface-2) !important;
+  color: var(--dv2-text) !important;
+}
+
+html[data-dv-var="b"] .channel-tag.free,
+html[data-dv-var="b"] .channel-tag.free-mx {
+  background: rgba(84, 218, 132, 0.14) !important;
+  border-color: rgba(84, 218, 132, 0.45) !important;
+  color: var(--dv2-green) !important;
+}
+
+html[data-dv-var="b"] .channel-tag.streaming {
+  background: rgba(91, 169, 240, 0.13) !important;
+  border-color: rgba(91, 169, 240, 0.4) !important;
+  color: #8CC4F5 !important;
+}
+
+html[data-dv-var="b"] .channel-tag.unknown {
+  background: transparent !important;
+  border-style: dashed !important;
+  color: var(--dv2-muted) !important;
+}
+
+/* ── Contenido ── */
+html[data-dv-var="b"] .main {
+  background: var(--dv2-bg);
+}
+
+html[data-dv-var="b"] .no-games {
+  background: var(--dv2-surface);
+  border: 1px solid var(--dv2-border);
+  border-radius: 11px;
+  color: var(--dv2-muted);
+}
+
+/* .standings-compact se queda SIN TOCAR, ni siquiera de color.
+ *
+ * Llegué a redecorarla (fondo, borde, radio) y la comprobación automática me
+ * paró. Tenía razón: de esa clase cuelga el JavaScript que reparte los dos
+ * bloques del display manual, y asume que aparece dos veces. Cambiarle solo
+ * el color es inofensivo hoy, pero la regla «esta hoja no nombra una clase
+ * de la que dependan los anuncios» vale más como regla absoluta que como
+ * regla con excepciones razonables. Si en la Fase 3 hace falta redecorarla,
+ * se hace en el CSS base, con su revisión.
+ */
+
+html[data-dv-var="b"] .teams-section,
+html[data-dv-var="b"] .teams-grid {
+  background: transparent;
+}
+
+/* ── Publicidad: desde aquí NO se toca, ni para bien ──
+ *
+ * Llegué a escribir `.dv-ad { min-height: 104px }` para reservar el hueco y
+ * matar el salto de maquetación. Lo quité: la regla era inofensiva, pero
+ * abrir la puerta a que esta hoja nombre una clase publicitaria se lleva por
+ * delante la única comprobación automática que protege el 67,7 % del
+ * ingreso. Reservar altura es una buena idea y merece su propio cambio, en
+ * el CSS base y con su revisión, no de rebote en una hoja de rediseño.
+ */

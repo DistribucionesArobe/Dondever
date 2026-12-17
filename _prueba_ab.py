@@ -115,17 +115,29 @@ comprueba("la variante solo se manda si el reparto quedó grabado",
           "if (window.dvVariante)" in ab.propiedad_ga()
           and '|| "a"' not in ab.propiedad_ga())
 
-# La puerta tiene que ser un Y, no un O: con AB_PORCENTAJE=10 pero sin
-# AB_ACTIVO=1 se emitía todo —cookie al 100 %, hoja en todas las páginas,
-# variante "a" en GA4— mientras el reparto mandaba a TODOS a control. Todo el
-# coste y cero medición.
+# AB_ACTIVO es el interruptor maestro y manda él solo. Antes la puerta
+# preguntaba `not ACTIVO and PORCENTAJE <= 0`, así que con AB_PORCENTAJE=10
+# pero sin AB_ACTIVO=1 se emitía todo —cookie al 100 %, hoja en todas las
+# páginas, variante "a" en GA4— mientras el reparto mandaba a TODOS a
+# control: todo el coste y cero medición.
 ab_medias = con_entorno(AB_ACTIVO="0", AB_PORCENTAJE="10")
 comprueba("AB_PORCENTAJE sin AB_ACTIVO no emite nada",
           ab_medias.fragmento() == "" and ab_medias.propiedad_ga() == ""
           and ab_medias.hoja_de_estilos() == "")
-ab_medias = con_entorno(AB_ACTIVO="1", AB_PORCENTAJE="0")
-comprueba("AB_ACTIVO sin porcentaje tampoco emite nada",
-          ab_medias.fragmento() == "")
+
+# Modo "solo para mí": el mecanismo está vivo pero no se sortea a nadie. Es
+# el que se usa para revisar el rediseño antes de enseñárselo a nadie.
+solo = con_entorno(AB_ACTIVO="1", AB_PORCENTAJE="0")
+comprueba("AB_ACTIVO con porcentaje 0 SÍ emite el mecanismo",
+          solo.fragmento() != "" and solo.hoja_de_estilos() != "")
+comprueba("con porcentaje 0 no se sortea a nadie",
+          "var P=0" in solo.fragmento()
+          and "if(!V&&P>0)" in solo.fragmento())
+# Y en ese modo un visitante normal no recibe cookie ni entra en la medición:
+# V se queda en null, OK=0, y dvVariante queda null.
+comprueba("con porcentaje 0 la cookie solo se escribe si hay rama",
+          "if(F&&V)" in solo.fragmento())
+
 ab = con_entorno(AB_ACTIVO="1", AB_PORCENTAJE="10")
 f = ab.fragmento()
 
@@ -155,6 +167,20 @@ comprueba("la hoja del rediseño se carga también en el control",
           hoja.startswith("<link") and "data-dv-var" not in hoja)
 comprueba("la hoja va versionada para saltarse el service worker",
           "?v=" in hoja)
+
+# Y la versión es el HASH del archivo, no un número a mano: editar v2.css y
+# olvidar subir el número dejaría a cada visitante que vuelve con la hoja
+# antigua durante todo el experimento, porque el service worker es
+# cache-first sin revalidación.
+import hashlib as _h
+_css_bytes = (AQUI / "static" / "v2.css").read_bytes()
+_esperado = _h.md5(_css_bytes).hexdigest()[:8]
+comprueba("la versión de la hoja sale del contenido del archivo",
+          f"?v={_esperado}" in hoja, hoja.strip())
+# Si cambia el CSS, cambia la URL. Sin tocar nada a mano.
+comprueba("la versión NO es un número fijo escrito a mano",
+          f"?v={ab.VERSION_ESTATICOS}" not in hoja
+          or _esperado == ab.VERSION_ESTATICOS)
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -269,14 +295,33 @@ for sel in PROHIBIDAS:
 # 3. Ni ocultar, ni sacar de pantalla. Ocultar incumple además las políticas
 #    de AdSense; sacar de pantalla con position+top negativo hace lo mismo sin
 #    nombrar ninguna clase, y era el agujero más sutil de los tres.
-OCULTAR = ["display:none", "visibility:hidden", "opacity:0"]
-for sel, decl in REGLAS:
-    d = _norma(decl)
-    for prop in OCULTAR:
-        comprueba(f"la regla «{sel[:40]}» no usa {prop}", prop not in d)
-    fuera = ("position:absolute" in d or "position:fixed" in d) and \
-            re.search(r"(top|left|right|bottom):\s*-\d", d.replace(" ", ""))
-    comprueba(f"la regla «{sel[:40]}» no saca nada de pantalla", not fuera)
+#
+# Se informa EN BLOQUE, no una línea por regla: con 40 reglas, cuatro
+# aserciones cada una llenaban la pantalla de "ok" y escondían los dos fallos
+# que sí había.
+#
+# Y `opacity:0` se busca como VALOR, no como subcadena: `opacity:0.92` —que
+# es legítimo, lo uso para los partidos terminados— contiene "opacity:0" y
+# disparaba un falso positivo.
+OCULTAR = [("display:none", r"display:none\b"),
+           ("visibility:hidden", r"visibility:hidden\b"),
+           ("opacity:0", r"opacity:0(?![\d.])")]
+for nombre, patron in OCULTAR:
+    culpables = [sel for sel, decl in REGLAS if re.search(patron, _norma(decl))]
+    comprueba(f"ninguna regla usa {nombre}", not culpables, str(culpables[:2]))
+
+fuera = [sel for sel, decl in REGLAS
+         if ("position:absolute" in _norma(decl) or "position:fixed" in _norma(decl))
+         and re.search(r"(top|left|right|bottom):-\d", _norma(decl))]
+comprueba("ninguna regla saca nada de pantalla", not fuera, str(fuera[:2]))
+
+# Y nada de selectores posicionales: podrían alcanzar un contenedor de
+# anuncio sin nombrarlo, que es el agujero más sutil que encontró la revisión.
+posicionales = [s for s, _ in REGLAS
+                if re.search(r":nth-|:first-child|:last-child|>|\*", s)]
+comprueba("ningún selector es posicional", not posicionales,
+          str(posicionales[:2]))
+print(f"  ({len(REGLAS)} reglas revisadas)")
 
 
 # ─────────────────────────────────────────────────────────────────────

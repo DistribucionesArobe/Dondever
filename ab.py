@@ -96,28 +96,56 @@ COOKIE = "dv_var"
 # entre las dos y contaminan las dos medias.
 DURACION = 180 * 24 * 3600
 
-# Nombre de la caché del service worker que corresponde a esta versión de los
-# estáticos. pwa-sw.js sirve CSS y JS con estrategia cache-first, así que un
-# visitante que vuelve se queda con los archivos viejos hasta que este nombre
-# cambia. En un A/B eso es fatal: la rama B recibiría el CSS de la rama A.
-#
-# REGLA: cada despliegue que toque static/ sube este número Y el de pwa-sw.js.
+# Versión de la caché del service worker. pwa-sw.js sirve los estáticos con
+# estrategia cache-first, así que un visitante que vuelve se queda con los
+# archivos viejos hasta que este nombre cambia. En un A/B eso es fatal: la
+# rama B recibiría el CSS de la rama A.
 VERSION_ESTATICOS = "3"
 
 
-def hay_experimento() -> bool:
-    """¿Hay algo que repartir de verdad?
+def _huella() -> str:
+    """Hash del contenido de v2.css, para la URL de la hoja.
 
-    Hacen falta LAS DOS cosas. La primera versión preguntaba
-    `not ACTIVO and PORCENTAJE <= 0`, un «y» donde tocaba un «o», y con la
-    combinación que este mismo archivo recomienda para empezar
-    —AB_PORCENTAJE=10 pero olvidando AB_ACTIVO=1— pasaba lo peor de los dos
-    mundos: se emitía el fragmento, se escribía la cookie al 100 % de los
-    visitantes, se descargaba la hoja en todas las páginas, y GA4 recibía
-    `variante: "a"` para todo el mundo... mientras el reparto mandaba a
-    TODOS a control. Todo el coste, el histórico ensuciado, y cero medición.
+    Antes esto era VERSION_ESTATICOS a mano, con una regla escrita de «subir
+    el número en cada despliegue que toque static/». Esa regla se iba a
+    olvidar en la primera tarde de la Fase 3, y olvidarla deja a cada
+    visitante que vuelve con la hoja ANTIGUA durante todo el experimento,
+    porque la estrategia es cache-first sin revalidación.
+
+    Con el hash del contenido, la URL cambia sola en cuanto cambia el
+    archivo. Si no se puede leer, se cae a la versión manual: perder la
+    invalidación automática es malo, no arrancar es peor.
     """
-    return ACTIVO and PORCENTAJE > 0
+    try:
+        import hashlib
+        import pathlib
+        ruta = pathlib.Path(__file__).with_name("static") / "v2.css"
+        return hashlib.md5(ruta.read_bytes()).hexdigest()[:8]
+    except Exception:
+        return VERSION_ESTATICOS
+
+
+def hay_experimento() -> bool:
+    """¿Se emite el mecanismo?
+
+    AB_ACTIVO es el interruptor maestro y manda él solo. AB_PORCENTAJE decide
+    únicamente a cuánta gente se le asigna la rama nueva por sorteo. De ahí
+    salen TRES modos, y el de en medio es el que se usa para revisar:
+
+        AB_ACTIVO=0                    nada. No se emite ni un byte.
+        AB_ACTIVO=1  AB_PORCENTAJE=0   solo se ve con ?dv=b. A nadie se le
+                                       sortea, no se escribe cookie a los
+                                       visitantes normales y GA4 no recibe
+                                       ninguna variante.
+        AB_ACTIVO=1  AB_PORCENTAJE=10  el experimento de verdad.
+
+    La primera versión preguntaba `not ACTIVO and PORCENTAJE <= 0`, un «y»
+    donde tocaba otra cosa, y con AB_PORCENTAJE=10 pero sin AB_ACTIVO=1
+    pasaba lo peor de los dos mundos: se emitía todo, se escribía cookie al
+    100 % de los visitantes y GA4 recibía `variante: "a"` para todo el
+    mundo... mientras el reparto mandaba a TODOS a control.
+    """
+    return ACTIVO
 
 
 def fragmento() -> str:
@@ -156,19 +184,25 @@ def fragmento() -> str:
     # Si no grabó, el visitante ve control y NO se le manda variante a GA4.
     # Queda fuera de la medición. Un usuario excluido vale infinitamente más
     # que un usuario que ensucia las dos ramas.
+    # Con PORCENTAJE=0 no se sortea a nadie: V se queda en null salvo que
+    # llegue por ?dv=. Entonces OK=0, el visitante ve control, NO se le
+    # escribe cookie y GA4 no recibe ninguna variante. Es el modo "solo para
+    # mí", y es importante que no ensucie el histórico con `variante: "a"`
+    # para todo el mundo.
     return (
         "<script>(function(){"
         "var P=%d,V=null,F=0;"
         "try{var q=location.search.match(/[?&]dv=([abAB])\\b/);"
         "if(q){V=q[1].toLowerCase();F=1;}}catch(e){}"
         "if(!V){try{var m=document.cookie.match(/(?:^|;\\s*)%s=(a|b)/);"
-        "if(m){V=m[1];}else{V=(Math.random()*100<P)?'b':'a';F=1;}}"
-        "catch(e){V='a';}}"
-        "if(F){try{document.cookie='%s='+V"
+        "if(m){V=m[1];}}catch(e){}}"
+        "if(!V&&P>0){V=(Math.random()*100<P)?'b':'a';F=1;}"
+        "if(F&&V){try{document.cookie='%s='+V"
         "+';path=/;max-age=%d;samesite=lax'+(location.protocol==='https:'?';secure':'');"
         "}catch(e){}}"
         # Releer: si la cookie no persiste, este visitante no se puede medir.
-        "var OK=0;try{OK=new RegExp('(?:^|;\\\\s*)%s='+V).test(document.cookie)?1:0;}catch(e){}"
+        "var OK=0;if(V){try{"
+        "OK=new RegExp('(?:^|;\\\\s*)%s='+V).test(document.cookie)?1:0;}catch(e){}}"
         "if(!OK){V='a';}"
         "document.documentElement.setAttribute('data-dv-var',V);"
         "window.dvVariante=OK?V:null;"
@@ -211,5 +245,4 @@ def hoja_de_estilos() -> str:
     """
     if not hay_experimento():
         return ""
-    return ('<link rel="stylesheet" href="/static/v2.css?v=%s">\n'
-            % VERSION_ESTATICOS)
+    return ('<link rel="stylesheet" href="/static/v2.css?v=%s">\n' % _huella())
