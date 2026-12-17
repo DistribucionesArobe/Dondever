@@ -105,6 +105,21 @@ DURACION = 180 * 24 * 3600
 VERSION_ESTATICOS = "3"
 
 
+def hay_experimento() -> bool:
+    """¿Hay algo que repartir de verdad?
+
+    Hacen falta LAS DOS cosas. La primera versión preguntaba
+    `not ACTIVO and PORCENTAJE <= 0`, un «y» donde tocaba un «o», y con la
+    combinación que este mismo archivo recomienda para empezar
+    —AB_PORCENTAJE=10 pero olvidando AB_ACTIVO=1— pasaba lo peor de los dos
+    mundos: se emitía el fragmento, se escribía la cookie al 100 % de los
+    visitantes, se descargaba la hoja en todas las páginas, y GA4 recibía
+    `variante: "a"` para todo el mundo... mientras el reparto mandaba a
+    TODOS a control. Todo el coste, el histórico ensuciado, y cero medición.
+    """
+    return ACTIVO and PORCENTAJE > 0
+
+
 def fragmento() -> str:
     """El <script> que reparte, para inyectar al principio del <head>.
 
@@ -116,24 +131,49 @@ def fragmento() -> str:
     Devuelve "" si no hay nada que repartir, para no añadir ni un byte a las
     páginas cuando el experimento está apagado.
     """
-    if not ACTIVO and PORCENTAJE <= 0:
+    if not hay_experimento():
         return ""
 
-    activo = "1" if ACTIVO else "0"
+    # Qué hace, en orden:
+    #   1. ?dv=a|b fuerza la rama (para revisar a mano) Y LA GRABA. En la
+    #      primera versión no la grababa, así que al pulsar cualquier enlace
+    #      interno volvías a control y además quedabas fijado ahí para
+    #      siempre. Revisar la rama B exigía pegar ?dv=b en cada URL, y
+    #      cualquiera que llegara por un enlace compartido contaba como b en
+    #      su primer page_view y como a en todo lo demás.
+    #   2. Si no, se lee la cookie.
+    #   3. Si no hay cookie, se sortea y se escribe.
+    #   4. SE RELEE la cookie para comprobar que de verdad grabó.
+    #
+    # El paso 4 es el importante. Con cookies bloqueadas —incógnito estricto,
+    # navegadores restrictivos— la escritura falla en silencio y la página
+    # siguiente vuelve a tirar la moneda. Medido: con P=10 y cookies
+    # bloqueadas, un visitante cambiaba de rama varias veces en diez páginas.
+    # Y como `variante` es propiedad de USUARIO en GA4, el último valor
+    # reatribuye TODO su ingreso a la última rama que le tocara: contamina las
+    # dos medias a la vez y no deja rastro.
+    #
+    # Si no grabó, el visitante ve control y NO se le manda variante a GA4.
+    # Queda fuera de la medición. Un usuario excluido vale infinitamente más
+    # que un usuario que ensucia las dos ramas.
     return (
         "<script>(function(){"
-        "var P=%d,ON=%s,V=null;"
-        # Forzar a mano, para revisar: ?dv=a o ?dv=b
-        "try{var q=location.search.match(/[?&]dv=(a|b)/);if(q){V=q[1];}}catch(e){}"
+        "var P=%d,V=null,F=0;"
+        "try{var q=location.search.match(/[?&]dv=([abAB])\\b/);"
+        "if(q){V=q[1].toLowerCase();F=1;}}catch(e){}"
         "if(!V){try{var m=document.cookie.match(/(?:^|;\\s*)%s=(a|b)/);"
-        "if(m){V=m[1];}}catch(e){}}"
-        "if(!ON){V='a';}"
-        "else if(!V){V=(Math.random()*100<P)?'b':'a';"
-        "try{document.cookie='%s='+V+';path=/;max-age=%d;samesite=lax';}catch(e){}}"
+        "if(m){V=m[1];}else{V=(Math.random()*100<P)?'b':'a';F=1;}}"
+        "catch(e){V='a';}}"
+        "if(F){try{document.cookie='%s='+V"
+        "+';path=/;max-age=%d;samesite=lax'+(location.protocol==='https:'?';secure':'');"
+        "}catch(e){}}"
+        # Releer: si la cookie no persiste, este visitante no se puede medir.
+        "var OK=0;try{OK=new RegExp('(?:^|;\\\\s*)%s='+V).test(document.cookie)?1:0;}catch(e){}"
+        "if(!OK){V='a';}"
         "document.documentElement.setAttribute('data-dv-var',V);"
-        "window.dvVariante=V;"
+        "window.dvVariante=OK?V:null;"
         "})();</script>\n"
-        % (PORCENTAJE, activo, COOKIE, COOKIE, DURACION)
+        % (PORCENTAJE, COOKIE, COOKIE, DURACION, COOKIE)
     )
 
 
@@ -144,11 +184,17 @@ def propiedad_ga() -> str:
     experimento está apagado no se emite nada: no queremos una propiedad con
     valor "a" para todo el mundo ensuciando el histórico.
     """
-    if not ACTIVO and PORCENTAJE <= 0:
+    if not hay_experimento():
         return ""
+    # Solo se manda si el reparto quedó GRABADO. Si la cookie no persiste, el
+    # visitante se re-sortearía en cada página y su valor más reciente
+    # reatribuiría todo su ingreso a la última rama: mejor no contarlo.
+    #
+    # Va antes de gtag("config"), que es quien dispara el page_view. Ver el
+    # comentario en server.py.
     return (
-        '  gtag("set", "user_properties", '
-        '{ variante: (window.dvVariante || "a") });\n'
+        '  if (window.dvVariante) { gtag("set", "user_properties", '
+        '{ variante: window.dvVariante }); }\n'
     )
 
 
@@ -163,7 +209,7 @@ def hoja_de_estilos() -> str:
     El coste es un archivo más que descargar en la rama A. A cambio se evita
     que el HTML dependa de la cookie, que es lo que rompería la caché y el SEO.
     """
-    if not ACTIVO and PORCENTAJE <= 0:
+    if not hay_experimento():
         return ""
     return ('<link rel="stylesheet" href="/static/v2.css?v=%s">\n'
             % VERSION_ESTATICOS)

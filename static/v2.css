@@ -81,15 +81,12 @@ html[data-dv-var="b"] {
  * lo que mide, y después se mide.
  * ───────────────────────────────────────────────────────────────────── */
 
-/* Marca de verificación: invisible, sin tamaño y fuera del flujo. Sirve para
- * que la prueba automática y una revisión a mano puedan confirmar que la hoja
- * se cargó Y que la rama es la B, sin alterar ni un píxel de la maqueta. */
-html[data-dv-var="b"] body::after {
-  content: "";
-  display: block;
-  width: 0;
-  height: 0;
-  overflow: hidden;
-  /* La lee la prueba con getComputedStyle. No se ve, no ocupa, no empuja. */
-  outline-color: rgb(84, 218, 132);
-}
+/* Aquí había una "marca de verificación" con un ::after sobre el body y un
+ * comentario que decía «la lee la prueba con getComputedStyle». No existía tal
+ * prueba: _prueba_ab.py no ejecuta JavaScript en ningún sitio. Era código
+ * muerto con un comentario que afirmaba una cobertura inexistente, y además
+ * un ::after con display:block sí introduce una caja en el flujo.
+ *
+ * Para comprobar que la hoja llegó y que la rama es la B basta con mirar
+ * <html data-dv-var="b"> en las herramientas del navegador, que es lo que se
+ * va a hacer de todas formas al verificar el despliegue. */

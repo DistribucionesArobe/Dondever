@@ -585,12 +585,20 @@ class GAInjectMiddleware(BaseHTTPMiddleware):
                     f'  window.dataLayer = window.dataLayer || [];\n'
                     f'  function gtag(){{dataLayer.push(arguments);}}\n'
                     f'  gtag("js", new Date());\n'
-                    f'  gtag("config", "{ga_id}", {{ anonymize_ip: true }});\n'
-                    # La variante va como propiedad de USUARIO: GA4 no admite
-                    # dimensiones de ámbito de sesión, y además un visitante
-                    # tiene que contar siempre en la misma rama. Vacío cuando
-                    # el experimento está apagado. Ver ab.py.
+                    # La variante va ANTES del config, y es crítico: es
+                    # `gtag("config", ...)` quien dispara el page_view
+                    # automático de GA4. Puesta después, el page_view inicial
+                    # —que es LA unidad de medida del experimento, porque el
+                    # criterio es RPM de página— salía sin rama asignada, y un
+                    # visitante que rebotara sin generar un segundo evento se
+                    # quedaba sin asignar del todo.
+                    #
+                    # Va como propiedad de USUARIO: GA4 no admite dimensiones
+                    # de ámbito de sesión, y un visitante tiene que contar
+                    # siempre en la misma rama. Vacío cuando el experimento
+                    # está apagado. Ver ab.py.
                     + _variante_ga()
+                    + f'  gtag("config", "{ga_id}", {{ anonymize_ip: true }});\n'
                     + (f'  gtag("config", "{gads_id}");\n' if gads_id else '')
                     + f'</script>\n'
                 )
@@ -810,8 +818,37 @@ class GAInjectMiddleware(BaseHTTPMiddleware):
                 media_type=ctype,
             )
         except Exception as e:
-            logger = logging.getLogger("dondever")
-            logger.warning(f"GA inject failed: {e}")
+            # ── Dos arreglos, y el primero evitaba servir el sitio EN BLANCO ──
+            #
+            # 1. Aquí había `logger = logging.getLogger("dondever")`. Era una
+            #    asignación LOCAL, así que sombreaba el logger global en TODO
+            #    el método, incluidas las líneas de más arriba. Mientras nadie
+            #    leyera `logger` antes de este punto no pasaba nada; en cuanto
+            #    se añadió un `logger.warning` arriba (el del módulo ab),
+            #    cualquier fallo allí lanzaba UnboundLocalError, escapaba de su
+            #    propio except y caía aquí.
+            #
+            # 2. Y aquí se devolvía `response` tal cual. Pero para llegar a
+            #    este punto ya se ha consumido `response.body_iterator`, así
+            #    que lo que se devolvía era un cuerpo VACÍO con un
+            #    Content-Length de miles de bytes. Medido: 200 OK, 0 bytes, sin
+            #    GA4, sin AdSense y sin un solo <ins>. Y HTMLCacheMiddleware,
+            #    que va por fuera, lo cachea 300 s: arreglar el fallo de origen
+            #    no arreglaba el sitio.
+            #
+            # Ahora se devuelve el cuerpo que SÍ se leyó. Si ni siquiera se
+            # llegó a leer, se deja pasar la respuesta original, que en ese
+            # caso todavía está intacta.
+            logger.warning("GA inject failed: %s", e)
+            try:
+                if body:
+                    from starlette.responses import Response as _Resp
+                    _h = dict(response.headers)
+                    _h.pop("content-length", None)
+                    return _Resp(content=body, status_code=response.status_code,
+                                 headers=_h, media_type=ctype)
+            except Exception:
+                pass
             return response
 
 
@@ -966,7 +1003,15 @@ def _variante_ga() -> str:
     try:
         import ab as _ab
         return _ab.propiedad_ga()
-    except Exception:
+    except ImportError:
+        # El único caso esperado: el módulo no está. Silencio.
+        return ""
+    except Exception as e:
+        # Cualquier otra cosa es un error de programación. Si se traga en
+        # silencio, GA4 se queda sin `variante` durante todo el experimento y
+        # la única señal son informes vacíos, semanas después y con el tráfico
+        # ya quemado.
+        logger.warning("ab: no se pudo adjuntar la variante a GA4: %s", e)
         return ""
 
 
@@ -989,6 +1034,14 @@ class HTMLCacheMiddleware(BaseHTTPMiddleware):
                  or path.startswith("/sitemap"))
             and "nocache" not in request.query_params
             and "token" not in request.query_params
+            # ?dv= es la herramienta para revisar a mano la rama del
+            # experimento. El HTML que devuelve es idéntico al de la URL sin
+            # parámetro, pero la clave de caché incluye el query, así que
+            # ?dv=a, ?dv=b y ?dv=b&x=1 creaban entradas duplicadas de la MISMA
+            # página. _HTML_CACHE es de 800 para un catálogo de 606 equipos,
+            # 39 canales y 70 ligas: ya va justo, y duplicar expulsa páginas
+            # reales.
+            and "dv" not in request.query_params
         )
         if not cacheable:
             return await call_next(request)

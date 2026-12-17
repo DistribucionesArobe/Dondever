@@ -45,8 +45,18 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/static/')) {
     event.respondWith(
       caches.match(event.request).then((cached) => cached || fetch(event.request).then((resp) => {
-        const clone = resp.clone();
-        caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
+        // Solo se cachea una respuesta BUENA.
+        //
+        // Antes se guardaba cualquier cosa, incluidos 404 y 5xx. Si
+        // /static/v2.css fallara en la ventana de un despliegue, ese error se
+        // quedaba cacheado para siempre en ese visitante: la rama B se
+        // quedaría sin hoja de estilos de forma permanente mientras GA4 la
+        // sigue contando como B. No es una molestia de caché, es un mecanismo
+        // silencioso de contaminación de datos.
+        if (resp && resp.ok) {
+          const clone = resp.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
+        }
         return resp;
       }))
     );

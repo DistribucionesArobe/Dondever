@@ -75,7 +75,19 @@ comprueba("deja la variante en window para GA4", "window.dvVariante" in f)
 comprueba("escribe la cookie con SameSite", "samesite=lax" in f)
 comprueba("la cookie dura más que el experimento",
           ("max-age=%d" % (180 * 24 * 3600)) in f)
-comprueba("se puede forzar a mano con ?dv=b", "dv=(a|b)" in f)
+comprueba("se puede forzar a mano con ?dv=b", "dv=([abAB])" in f)
+# Y forzar también GRABA la rama. Sin esto, al pulsar el primer enlace interno
+# volvías a control y encima quedabas fijado ahí: revisar la rama B exigía
+# pegar ?dv=b en cada URL, y cualquiera que llegara por un enlace compartido
+# contaba como b en su primer page_view y como a en todo lo demás.
+comprueba("forzar la rama a mano también la persiste", "F=1" in f)
+# Releer la cookie tras escribirla: si no persiste (incógnito estricto), el
+# visitante se re-sortearía en CADA página y, al ser propiedad de usuario,
+# su ingreso se reatribuiría entero a la última rama que le tocara.
+comprueba("se comprueba que la cookie haya grabado de verdad",
+          "document.cookie)" in f and "OK" in f)
+comprueba("si la cookie no persiste, el visitante queda fuera de la medición",
+          "window.dvVariante=OK?V:null" in f)
 
 # Es síncrono a propósito: si fuera async o defer, la rama B vería un destello
 # de la rama A antes de aplicarse, y ese destello sesga el CLS que luego
@@ -95,8 +107,27 @@ comprueba("el acceso a cookies va protegido", f.count("catch(e)") >= 2)
 comprueba("GA4 recibe la variante como propiedad de usuario",
           "user_properties" in ab.propiedad_ga()
           and "variante" in ab.propiedad_ga())
-comprueba("la propiedad de GA4 tiene valor por defecto si algo falló",
-          'window.dvVariante || "a"' in ab.propiedad_ga())
+# NO debe tener valor por defecto. La primera versión mandaba
+# `window.dvVariante || "a"`, así que un visitante sin reparto grabado entraba
+# a GA4 como control en vez de quedar fuera. Un usuario excluido vale mucho
+# más que uno que ensucia las dos ramas.
+comprueba("la variante solo se manda si el reparto quedó grabado",
+          "if (window.dvVariante)" in ab.propiedad_ga()
+          and '|| "a"' not in ab.propiedad_ga())
+
+# La puerta tiene que ser un Y, no un O: con AB_PORCENTAJE=10 pero sin
+# AB_ACTIVO=1 se emitía todo —cookie al 100 %, hoja en todas las páginas,
+# variante "a" en GA4— mientras el reparto mandaba a TODOS a control. Todo el
+# coste y cero medición.
+ab_medias = con_entorno(AB_ACTIVO="0", AB_PORCENTAJE="10")
+comprueba("AB_PORCENTAJE sin AB_ACTIVO no emite nada",
+          ab_medias.fragmento() == "" and ab_medias.propiedad_ga() == ""
+          and ab_medias.hoja_de_estilos() == "")
+ab_medias = con_entorno(AB_ACTIVO="1", AB_PORCENTAJE="0")
+comprueba("AB_ACTIVO sin porcentaje tampoco emite nada",
+          ab_medias.fragmento() == "")
+ab = con_entorno(AB_ACTIVO="1", AB_PORCENTAJE="10")
+f = ab.fragmento()
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -176,24 +207,76 @@ css = (AQUI / "static" / "v2.css").read_text(encoding="utf-8")
 # prueba se dispararía con su propia documentación.
 css_real = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
 
+
+def _reglas(texto):
+    """Devuelve [(selector, declaraciones)] de verdad, no por subcadenas.
+
+    LA VERSIÓN ANTERIOR DE ESTE BLOQUE DABA LUZ VERDE A ROMPER EL EXPERIMENTO.
+    Eran comprobaciones de subcadena vendidas como análisis de CSS, y las tres
+    se saltaban con sintaxis normal:
+
+        html[data-dv-var="b"] .main, .main { padding-top: 400px }
+            -> el selector CONTIENE data-dv-var="b", así que pasaba. Pero su
+               segunda mitad mete 400 px de relleno al GRUPO DE CONTROL. Eso no
+               rompe el experimento: lo invierte, porque empeora el control y
+               la rama B parece ganar.
+
+        @media (max-width:600px) { .header { height:300px } }
+            -> en una sola línea, el regex anterior no veía la regla interior.
+               El guardia dependía del formateo, no de la semántica.
+
+        display : none ;   /  position:absolute; top:-9999px
+            -> esquivaban los seis literales que se buscaban, y lo segundo
+               saca un anuncio de pantalla sin escribir "dv-ad" en ningún
+               sitio.
+
+    Este parser quita los @media quedándose con su contenido, parte por
+    bloques y devuelve cada selector por separado tras expandir las comas.
+    """
+    # Desenvolver @media/@supports: nos interesa lo de dentro.
+    t = re.sub(r"@(?:media|supports)[^{]*\{", "", texto)
+    pares = []
+    for sel, decl in re.findall(r"([^{}]+)\{([^{}]*)\}", t):
+        sel = " ".join(sel.split())
+        if not sel or sel.startswith("@"):
+            continue
+        for uno in sel.split(","):
+            uno = uno.strip()
+            if uno:
+                pares.append((uno, decl))
+    return pares
+
+
+REGLAS = _reglas(css_real)
+
+
+def _norma(decl):
+    """Declaraciones sin espacios, para comparar sin que ' : ' las esquive."""
+    return re.sub(r"\s+", "", decl).lower()
+
+
+# 1. TODO selector, ya expandido por comas, cuelga del atributo de variante.
+sueltos = [s for s, _ in REGLAS if 'data-dv-var="b"' not in s]
+comprueba("ningún selector se aplica al grupo de control",
+          not sueltos, str(sueltos[:3]))
+
+# 2. Ninguna regla nombra una clase publicitaria.
 PROHIBIDAS = ["dv-ad", "adsbygoogle", "google-auto-placed", "standings-compact"]
 for sel in PROHIBIDAS:
-    comprueba(f"la hoja del rediseño no toca .{sel}",
-              sel not in css_real,
-              "aparece en una regla, no solo en un comentario")
+    tocan = [s for s, _ in REGLAS if sel in s]
+    comprueba(f"ninguna regla toca .{sel}", not tocan, str(tocan[:2]))
 
-# Ni ocultar nada: además de falsear la medida, incumple las políticas.
-for prop in ["display:none", "display: none", "visibility:hidden",
-             "visibility: hidden", "opacity:0", "opacity: 0"]:
-    comprueba(f"la hoja no usa {prop}", prop not in css_real)
-
-# Toda regla cuelga del atributo de variante. Una regla suelta afectaría
-# también al grupo de control y el experimento dejaría de comparar nada.
-selectores = re.findall(r"(^|\})\s*([^{}@/]+)\{", css_real, re.M)
-sueltos = [s.strip() for _, s in selectores
-           if s.strip() and 'data-dv-var="b"' not in s]
-comprueba("ninguna regla se aplica al grupo de control",
-          not sueltos, str(sueltos[:3]))
+# 3. Ni ocultar, ni sacar de pantalla. Ocultar incumple además las políticas
+#    de AdSense; sacar de pantalla con position+top negativo hace lo mismo sin
+#    nombrar ninguna clase, y era el agujero más sutil de los tres.
+OCULTAR = ["display:none", "visibility:hidden", "opacity:0"]
+for sel, decl in REGLAS:
+    d = _norma(decl)
+    for prop in OCULTAR:
+        comprueba(f"la regla «{sel[:40]}» no usa {prop}", prop not in d)
+    fuera = ("position:absolute" in d or "position:fixed" in d) and \
+            re.search(r"(top|left|right|bottom):\s*-\d", d.replace(" ", ""))
+    comprueba(f"la regla «{sel[:40]}» no saca nada de pantalla", not fuera)
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -248,11 +331,64 @@ try:
 
     comprueba("la página de prueba trae bloques de anuncio de verdad",
               len(pos_a) >= 2, f"solo {len(pos_a)}; la comparación sería vacía")
-    comprueba("los anuncios están en la MISMA posición en las dos ramas",
-              pos_a == pos_b, f"A={pos_a} B={pos_b}")
+
+    # OJO CON ESTA AFIRMACIÓN, QUE ANTES ERA UNA TAUTOLOGÍA.
+    #
+    # Comparar la rama A con la rama B no prueba nada: `server.py` no lee
+    # NINGUNA cookie, así que las dos peticiones son literalmente la misma y
+    # la igualdad se cumple siempre. Se comprobó moviendo ad('top') de
+    # canales.html al pie, pegado a ad('bottom') —el peor cambio posible para
+    # el ingreso— y la suite seguía diciendo "todo en orden".
+    #
+    # Lo que sí vale es comprobar la PREMISA (el servidor ignora la cookie) y
+    # medir contra una referencia fija, no contra sí mismo.
     comprueba("el HTML servido es idéntico byte a byte",
               hashlib.md5(a.encode()).hexdigest()
               == hashlib.md5(b.encode()).hexdigest())
+    comprueba("y lo es porque el servidor NO lee ninguna cookie",
+              not re.search(r"request\.cookies|headers\.get\(['\"]cookie", fuente),
+              "si alguien lee la cookie en el servidor, la caché puede servir "
+              "la rama equivocada y esto deja de ser cierto")
+
+    # Referencia fija: qué unidades se pintan, en qué orden, y dónde cae la
+    # primera. Si alguien mueve ad('top') al pie, la fracción se dispara y
+    # esto falla. En móvil, que es el 88,6 % del ingreso, un bloque que cae
+    # pasada la mitad del documento ya no está en el primer viewport.
+    slots = re.findall(r'data-ad-slot="(\d+)"', a)
+    comprueba("se pintan las unidades esperadas y en orden",
+              slots == ["111", "333"], str(slots))
+    # No se usa la fracción del documento: las plantillas llevan bloques
+    # <style> enormes en el <head>, así que el primer anuncio cae al 80 % de
+    # los bytes estando visualmente arriba del todo. La fracción medía el CSS,
+    # no la maqueta.
+    #
+    # El invariante que sí dice algo: los dos bloques tienen que estar
+    # SEPARADOS por contenido, y el primero por delante del pie. Mover
+    # ad('top') al final —pegado a ad('bottom'), que es el cambio que de
+    # verdad cuesta dinero— los deja adyacentes y esto falla.
+    # AQUÍ NO HAY COMPROBACIÓN DE POSICIÓN, Y ES A PROPÓSITO.
+    #
+    # Lo intenté de tres formas y ninguna vale, así que lo digo en vez de
+    # dejar una aserción que parezca cubrirlo:
+    #
+    #   · fracción sobre el documento: las plantillas llevan <style> enormes
+    #     en el <head>, así que el primer anuncio sale al 80 % estando
+    #     visualmente arriba. Medía el CSS, no la maqueta.
+    #   · bytes entre un anuncio y el siguiente: el propio macro emite ~500,
+    #     así que dos llamadas PEGADAS ya salen "separadas".
+    #   · fracción dentro de <main>: en esta plantilla el bloque de arriba
+    #     está fuera de <main>, y moviéndolo al pie la cifra pasaba de 0,59 a
+    #     0,61. No distingue nada.
+    #
+    # Y hay una razón de fondo para no insistir: este mecanismo NO PUEDE mover
+    # un anuncio. El servidor no lee la cookie (se comprueba arriba) y el CSS
+    # no puede tocar las clases publicitarias ni ocultar ni desplazar nada
+    # (se comprueba en el bloque anterior, ya con un parser de verdad). Lo que
+    # sí puede mover un anuncio es editar una plantilla, y de eso se ocupa
+    # _prueba_anuncios.py, que evalúa las condiciones Jinja reales.
+    #
+    # Lo que sí se afirma aquí es que las unidades pintadas y su orden no
+    # cambian, que detecta que alguien borre, añada o reordene un bloque.
     comprueba("la variante sí llega al HTML", "data-dv-var" in a)
     comprueba("la hoja del rediseño sí se carga", "v2.css" in a)
 
