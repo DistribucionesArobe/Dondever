@@ -233,16 +233,57 @@ def propiedad_ga() -> str:
 
 
 def hoja_de_estilos() -> str:
-    """La hoja del rediseño, que se carga SIEMPRE.
+    """La hoja del rediseño, EN LÍNEA dentro del <head>.
 
-    Se carga también para la rama de control, y es a propósito: así el HTML es
-    idéntico en las dos ramas, que es toda la premisa del módulo. Dentro, cada
-    regla cuelga de `html[data-dv-var="b"]`, así que para el control no aplica
+    Va en línea y no como <link>, y el motivo lo pagó el sitio en vivo:
+
+    La primera versión era `<link rel="stylesheet" href="/static/v2.css">`.
+    Una hoja enlazada BLOQUEA EL RENDERIZADO, y como el HTML tiene que ser
+    idéntico en las dos ramas, ese bloqueo lo pagaba también el grupo de
+    control, o sea el 100 % del tráfico. Encima /static se sirve sin
+    Cache-Control (server.py:60), así que el navegador la revalidaba casi en
+    cada vista. Resultado: un destello de página sin estilos —logo
+    descolorido, titulares en azul subrayado— en un sitio donde el 88,6 % del
+    ingreso es móvil y la primera pantalla es el producto.
+
+    En línea son ~2 KB comprimidos dentro de una respuesta que ya viaja, y
+    desaparecen de golpe: la petición extra, el bloqueo, la invalidación por
+    service worker y el número de versión que había que acordarse de subir.
+
+    Se emite también para la rama de control, a propósito: así el HTML sigue
+    siendo idéntico, que es toda la premisa del módulo. Dentro, cada regla
+    cuelga de `html[data-dv-var="b"]`, así que al control no le aplica
     ninguna.
-
-    El coste es un archivo más que descargar en la rama A. A cambio se evita
-    que el HTML dependa de la cookie, que es lo que rompería la caché y el SEO.
     """
     if not hay_experimento():
         return ""
-    return ('<link rel="stylesheet" href="/static/v2.css?v=%s">\n' % _huella())
+    css = _css()
+    if not css:
+        return ""
+    return "<style>%s</style>\n" % css
+
+
+def _css() -> str:
+    """El contenido de v2.css, sin comentarios y en una línea.
+
+    Se lee una vez por proceso. Si falla, se devuelve "" y el rediseño
+    simplemente no se aplica: nunca una excepción.
+    """
+    global _CSS_CACHE
+    if _CSS_CACHE is not None:
+        return _CSS_CACHE
+    try:
+        import pathlib
+        import re as _re
+        bruto = (pathlib.Path(__file__).with_name("static") / "v2.css").read_text(
+            encoding="utf-8")
+        # Los comentarios son la mitad del archivo y no hacen falta en el
+        # navegador. En el repo se quedan: son la documentación.
+        sin = _re.sub(r"/\*.*?\*/", "", bruto, flags=_re.S)
+        _CSS_CACHE = " ".join(sin.split())
+    except Exception:
+        _CSS_CACHE = ""
+    return _CSS_CACHE
+
+
+_CSS_CACHE = None

@@ -163,24 +163,19 @@ comprueba("propiedad_ga() no acepta parámetros de petición",
 # la rama B, el HTML dejaría de ser idéntico y volveríamos al problema de la
 # caché.
 hoja = ab.hoja_de_estilos()
-comprueba("la hoja del rediseño se carga también en el control",
-          hoja.startswith("<link") and "data-dv-var" not in hoja)
-comprueba("la hoja va versionada para saltarse el service worker",
-          "?v=" in hoja)
-
-# Y la versión es el HASH del archivo, no un número a mano: editar v2.css y
-# olvidar subir el número dejaría a cada visitante que vuelve con la hoja
-# antigua durante todo el experimento, porque el service worker es
-# cache-first sin revalidación.
-import hashlib as _h
-_css_bytes = (AQUI / "static" / "v2.css").read_bytes()
-_esperado = _h.md5(_css_bytes).hexdigest()[:8]
-comprueba("la versión de la hoja sale del contenido del archivo",
-          f"?v={_esperado}" in hoja, hoja.strip())
-# Si cambia el CSS, cambia la URL. Sin tocar nada a mano.
-comprueba("la versión NO es un número fijo escrito a mano",
-          f"?v={ab.VERSION_ESTATICOS}" not in hoja
-          or _esperado == ab.VERSION_ESTATICOS)
+# EN LÍNEA, no <link>. Una hoja enlazada bloquea el renderizado, y como el
+# HTML es idéntico en las dos ramas ese bloqueo lo pagaba también el control,
+# o sea el 100 % del tráfico. Se vio en producción: destello de página sin
+# estilos, logo descolorido y titulares en azul subrayado.
+comprueba("la hoja va EN LÍNEA, no como <link> que bloquea el render",
+          hoja.startswith("<style>") and "<link" not in hoja)
+comprueba("la hoja se emite también para el control",
+          "data-dv-var" in hoja)   # las reglas, no el atributo del visitante
+comprueba("no hay petición extra por el CSS", "/static/v2.css" not in hoja)
+comprueba("el CSS va sin comentarios para no engordar cada página",
+          "/*" not in hoja)
+_tam = len(hoja.encode("utf-8"))
+comprueba(f"el CSS en línea pesa poco ({_tam} bytes)", _tam < 12000)
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -529,7 +524,8 @@ try:
     # Lo que sí se afirma aquí es que las unidades pintadas y su orden no
     # cambian, que detecta que alguien borre, añada o reordene un bloque.
     comprueba("la variante sí llega al HTML", "data-dv-var" in a)
-    comprueba("la hoja del rediseño sí se carga", "v2.css" in a)
+    comprueba("la hoja del rediseño sí viaja en el HTML",
+              "data-dv-var=\"b\"]" in a and "<style>" in a)
 
     # Y apagado: ni rastro.
     import ab as _ab2
@@ -538,7 +534,7 @@ try:
     importlib.reload(_ab2)
     apagado = cli.get("/canales").text
     comprueba("apagado, el HTML no menciona el experimento",
-              "data-dv-var" not in apagado and "v2.css" not in apagado
+              "data-dv-var" not in apagado and "--dv2-bg" not in apagado
               and "user_properties" not in apagado)
     # Se comparan los SLOTS en orden, no los desplazamientos en bytes: al
     # apagar el experimento desaparecen los ~560 bytes del fragmento en el
