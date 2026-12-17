@@ -1,0 +1,95 @@
+/* DondeVer 2.0 — hoja del rediseño.
+ *
+ * TODA regla de este archivo cuelga de html[data-dv-var="b"]. Para la rama de
+ * control no aplica ni una, aunque el archivo se descargue igual. Esa es la
+ * premisa del experimento: el HTML es idéntico byte a byte en las dos ramas,
+ * así que la caché de server.py sigue sirviendo y Googlebot ve lo de siempre.
+ * Ver ab.py para el razonamiento completo.
+ *
+ * LO QUE NO SE TOCA DESDE AQUÍ, Y NO ES NEGOCIABLE
+ * ------------------------------------------------
+ * 1. Nada que cambie la posición de .dv-ad, .dv-ad--top, .dv-ad--mid,
+ *    .dv-ad--bottom ni .adsbygoogle en el flujo del documento. El JavaScript
+ *    de la portada (index.html:1584 y :2680) los REPARTE buscándolos por esas
+ *    clases y anclándolos a .standings-compact, que asume que aparece dos
+ *    veces. Si una regla de aquí los mueve o los oculta, los dos bloques del
+ *    display manual —el 31,5 % del ingreso— acaban apilados por delante de
+ *    las 22 ligas. Ya pasó una vez y está documentado en el código.
+ *
+ * 2. Ni .header ni .hero-inner cambian de nombre ni de anidamiento. De ellos
+ *    cuelga _estilos_portada.html:1459, que es lo único que impide que el
+ *    anuncio automático salga pegado a la cabecera, por delante del logo.
+ *
+ * 3. Ni display:none, ni visibility:hidden, ni opacity:0, ni position fuera
+ *    de pantalla sobre un contenedor de anuncio. Además de falsear la medida,
+ *    incumple las políticas de AdSense.
+ *
+ * Lo que SÍ se puede: color, tipografía, espaciado, bordes, radios, alturas
+ * de cabecera, y reordenar con `order` de flex/grid dentro de un contenedor
+ * que no contenga anuncios.
+ */
+
+html[data-dv-var="b"] {
+  /* ── Sistema de color ── */
+  --dv2-bg: #101722;
+  --dv2-surface: #1C2736;
+  --dv2-surface-2: #243041;
+  --dv2-green: #54DA84;
+  --dv2-live: #FF505E;
+  --dv2-text: #F4F6FA;
+  --dv2-muted: #94A3B8;
+  --dv2-border: #334155;
+
+  /* ── Tipografía ──
+   * Manrope para interfaz, Barlow Condensed para horarios y marcadores.
+   * Condensada ocupa menos ancho con el mismo tamaño, que es lo que permite
+   * meter hora y marcador en una tarjeta de 375 px sin recortar el nombre
+   * del equipo. Las dos con fallback del sistema: si la fuente no carga, la
+   * maqueta no salta, y un salto aquí contaminaría el CLS que vamos a medir.
+   */
+  --dv2-ui: "Manrope", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --dv2-num: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+
+  /* ── Medidas ──
+   * 56 + 42 + 40 = 138 px hasta el primer partido, contra los ~280 de hoy.
+   * El 88,6 % del ingreso es móvil: lo que pase en los primeros 150 px de
+   * una pantalla de 375 es la mitad del negocio.
+   */
+  --dv2-h-cabecera: 56px;
+  --dv2-h-deportes: 42px;
+  --dv2-h-fechas: 40px;
+  --dv2-h-navinf: 56px;
+
+  /* ── Alturas reservadas para publicidad ──
+   * Reservar el hueco es lo que mata el salto de maquetación SIN tocar un
+   * solo identificador de AdSense. No es una optimización de diseño: es la
+   * forma de que el CLS no arruine la comparación entre ramas.
+   */
+  --dv2-ad-top: 104px;
+  --dv2-ad-mid: 260px;
+  --dv2-ad-ancla: 54px;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * A partir de aquí van las reglas del rediseño, que se escriben en la
+ * Fase 3. Este archivo se despliega vacío de reglas visibles a propósito:
+ * así se puede verificar en producción que el mecanismo reparte, que la
+ * variante llega a GA4 y que los anuncios NO se mueven, antes de que haya
+ * un solo cambio visual que pueda explicar una diferencia de ingresos.
+ *
+ * Es el orden correcto: primero se demuestra que el instrumento no altera
+ * lo que mide, y después se mide.
+ * ───────────────────────────────────────────────────────────────────── */
+
+/* Marca de verificación: invisible, sin tamaño y fuera del flujo. Sirve para
+ * que la prueba automática y una revisión a mano puedan confirmar que la hoja
+ * se cargó Y que la rama es la B, sin alterar ni un píxel de la maqueta. */
+html[data-dv-var="b"] body::after {
+  content: "";
+  display: block;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  /* La lee la prueba con getComputedStyle. No se ve, no ocupa, no empuja. */
+  outline-color: rgb(84, 218, 132);
+}

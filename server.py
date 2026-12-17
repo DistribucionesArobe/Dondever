@@ -554,6 +554,20 @@ class GAInjectMiddleware(BaseHTTPMiddleware):
                 body += chunk
 
             snippet = ""
+            # ── Reparto A/B, lo PRIMERO de todo ──
+            #
+            # Va antes que GTM, GA4, Clarity y AdSense porque tiene que pintar
+            # el atributo en <html> antes del primer renderizado: si llegara
+            # después, la rama B vería un destello de la rama A.
+            #
+            # Con AB_ACTIVO=0 y AB_PORCENTAJE=0 (los valores por defecto) esto
+            # devuelve cadena vacía y no añade ni un byte. Ver ab.py.
+            try:
+                import ab as _ab
+                snippet += _ab.fragmento()
+                snippet += _ab.hoja_de_estilos()
+            except Exception as e:  # el experimento jamás puede tumbar el sitio
+                logger.warning("ab: no disponible: %s", e)
             if gtm_id:
                 snippet += (
                     f'<!-- Google Tag Manager -->\n'
@@ -572,6 +586,11 @@ class GAInjectMiddleware(BaseHTTPMiddleware):
                     f'  function gtag(){{dataLayer.push(arguments);}}\n'
                     f'  gtag("js", new Date());\n'
                     f'  gtag("config", "{ga_id}", {{ anonymize_ip: true }});\n'
+                    # La variante va como propiedad de USUARIO: GA4 no admite
+                    # dimensiones de ámbito de sesión, y además un visitante
+                    # tiene que contar siempre en la misma rama. Vacío cuando
+                    # el experimento está apagado. Ver ab.py.
+                    + _variante_ga()
                     + (f'  gtag("config", "{gads_id}");\n' if gads_id else '')
                     + f'</script>\n'
                 )
@@ -935,6 +954,20 @@ class _ParridaInnecesaria(Exception):
     sería un diff enorme para una condición de una línea. Ver el comentario
     largo en la ruta de /partido/ para el porqué (fechas de 2025 en el log).
     """
+
+
+def _variante_ga() -> str:
+    """Línea de GA4 con la variante del A/B. Vacía si no hay experimento.
+
+    Envuelto aquí y no en línea porque va dentro de una f-string larga y un
+    try/except no cabe ahí. Un fallo del módulo no puede dejar al sitio sin
+    analítica.
+    """
+    try:
+        import ab as _ab
+        return _ab.propiedad_ga()
+    except Exception:
+        return ""
 
 
 class HTMLCacheMiddleware(BaseHTTPMiddleware):

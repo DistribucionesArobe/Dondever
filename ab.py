@@ -1,0 +1,169 @@
+"""Reparto A/B para el rediseño. Todo ocurre en el cliente, y es a propósito.
+
+POR QUÉ EXISTE
+--------------
+El rediseño no se puede aprobar mirándolo. El 67,7 % del ingreso sale de dos
+formatos —ancla automático 36,3 % y display manual 31,5 %— cuya posición la
+decide Google a partir de la maquetación. Un rediseño mueve esa maquetación sin
+tocar un identificador, así que la única forma honesta de saber si gana o pierde
+dinero es servir las dos versiones a la vez y comparar.
+
+Y ya sabemos lo que pasa cuando se compara por periodos en vez de en paralelo:
+el 14/12/2026 un cambio bajó el RPM de página de 47,67 a 19,38 en un lunes
+contra lunes, y el 23/11/2026 la medición mintió por un motivo estructural, con
+una brecha del 24 % en tráfico contra el 49 % en ingresos.
+
+POR QUÉ EL REPARTO ES DE CLIENTE Y NO DE SERVIDOR
+-------------------------------------------------
+Esta es LA decisión del módulo, y la impone la caché que ya existe.
+
+`HTMLCacheMiddleware` (server.py:940) guarda el HTML renderizado con la clave
+`fecha_mx | ruta | query`. NO entra la cookie. Si el servidor decidiera la
+variante y pintara HTML distinto, pasaría esto:
+
+    el primer visitante del día define la variante
+    -> su HTML se cachea
+    -> durante el TTL, TODOS reciben esa versión, sean del grupo que sean
+
+Es decir: el experimento mediría ruido. Meter la variante en la clave lo
+arreglaría, pero duplica las entradas de caché de un sitio que ya vigila la
+memoria con `memoria.py`, y además multiplica por dos el trabajo de Googlebot.
+
+Con el reparto en el cliente el HTML servido es **idéntico byte a byte** para
+las dos variantes. Eso trae tres cosas que no son un detalle:
+
+  1. La caché sigue funcionando exactamente igual. Cero cambios en server.py
+     más allá de inyectar este fragmento.
+  2. El SEO no corre ningún riesgo: Googlebot recibe el mismo HTML que hoy.
+     No hay cloaking, no hay contenido distinto por cookie, no hay URLs nuevas.
+  3. **El DOM de los anuncios es el mismo en las dos ramas.** Los bloques
+     `<ins class="adsbygoogle">` están en la misma posición del documento en A
+     y en B. Si el ingreso cambia, es por el diseño, no porque se haya movido
+     un hueco. Sin esta propiedad el experimento no probaría lo que dice
+     probar.
+
+La contrapartida, y hay que decirla: el rediseño tiene que poder expresarse
+como CSS sobre el MISMO marcado. Colores, espaciados, tipografías, alturas y
+reordenaciones con `order` de flex/grid, sí. Mover una sección a otro sitio del
+documento, no. Es una restricción fuerte y es deliberada: lo que no cabe en CSS
+es justo lo que movería los anuncios.
+
+CÓMO SE ACTIVA
+--------------
+Dos variables de entorno, y las dos vienen apagadas:
+
+    AB_ACTIVO=0        1 para repartir. Apagado, todo el mundo es control.
+    AB_PORCENTAJE=0    % que ve el rediseño. Se empieza en 10.
+
+Con los valores por defecto, desplegar esto NO CAMBIA NADA: no se pinta un
+atributo distinto, no se escribe una cookie, no se ve otra cosa. Eso es
+intencionado, para que el despliegue del mecanismo y el del experimento sean
+dos decisiones separadas.
+
+Para probar a mano, sin esperar al sorteo: `?dv=b` en cualquier URL.
+
+QUÉ SE MIDE
+-----------
+La variante se envía a GA4 como propiedad de USUARIO, no de sesión: GA4 no
+admite dimensiones de ámbito de sesión, y además un visitante tiene que ver
+siempre la misma versión o el experimento no significa nada.
+
+Hace falta crear en GA4 una dimensión personalizada de ámbito usuario con el
+parámetro `variante`. Sin ella el dato se envía pero no se puede segmentar.
+
+El ingreso publicitario ya llega a GA4: la vinculación con AdSense existe desde
+el 05/11/2026 y cuadra (1.801,89 en GA4 contra 1,84 mil MXN en AdSense para el
+19 nov - 16 dic). O sea que ingreso por sesión y por variante es consultable en
+cuanto exista la dimensión.
+"""
+
+import os
+
+# Apagado por defecto. Ver la cabecera: desplegar esto no debe cambiar nada.
+ACTIVO = os.getenv("AB_ACTIVO", "0") == "1"
+
+# Porcentaje que entra en la variante nueva. Se empieza en 10 y solo se sube a
+# 50 si no aparece ningún problema técnico.
+try:
+    PORCENTAJE = max(0, min(100, int(os.getenv("AB_PORCENTAJE", "0"))))
+except ValueError:
+    PORCENTAJE = 0
+
+COOKIE = "dv_var"
+
+# Seis meses. Tiene que durar más que el experimento: si a un visitante se le
+# caduca la cookie a mitad y cambia de rama, sus sesiones quedan repartidas
+# entre las dos y contaminan las dos medias.
+DURACION = 180 * 24 * 3600
+
+# Nombre de la caché del service worker que corresponde a esta versión de los
+# estáticos. pwa-sw.js sirve CSS y JS con estrategia cache-first, así que un
+# visitante que vuelve se queda con los archivos viejos hasta que este nombre
+# cambia. En un A/B eso es fatal: la rama B recibiría el CSS de la rama A.
+#
+# REGLA: cada despliegue que toque static/ sube este número Y el de pwa-sw.js.
+VERSION_ESTATICOS = "3"
+
+
+def fragmento() -> str:
+    """El <script> que reparte, para inyectar al principio del <head>.
+
+    Va ANTES que cualquier otra cosa y es síncrono a propósito: pinta el
+    atributo en <html> antes del primer renderizado. Si fuera diferido, la
+    rama B vería un destello de la rama A, y ese destello sesga tanto la
+    percepción como el Cumulative Layout Shift que luego queremos medir.
+
+    Devuelve "" si no hay nada que repartir, para no añadir ni un byte a las
+    páginas cuando el experimento está apagado.
+    """
+    if not ACTIVO and PORCENTAJE <= 0:
+        return ""
+
+    activo = "1" if ACTIVO else "0"
+    return (
+        "<script>(function(){"
+        "var P=%d,ON=%s,V=null;"
+        # Forzar a mano, para revisar: ?dv=a o ?dv=b
+        "try{var q=location.search.match(/[?&]dv=(a|b)/);if(q){V=q[1];}}catch(e){}"
+        "if(!V){try{var m=document.cookie.match(/(?:^|;\\s*)%s=(a|b)/);"
+        "if(m){V=m[1];}}catch(e){}}"
+        "if(!ON){V='a';}"
+        "else if(!V){V=(Math.random()*100<P)?'b':'a';"
+        "try{document.cookie='%s='+V+';path=/;max-age=%d;samesite=lax';}catch(e){}}"
+        "document.documentElement.setAttribute('data-dv-var',V);"
+        "window.dvVariante=V;"
+        "})();</script>\n"
+        % (PORCENTAJE, activo, COOKIE, COOKIE, DURACION)
+    )
+
+
+def propiedad_ga() -> str:
+    """Línea que adjunta la variante a GA4 como propiedad de usuario.
+
+    Se emite dentro del bloque de GA4, DESPUÉS de que `gtag` exista. Si el
+    experimento está apagado no se emite nada: no queremos una propiedad con
+    valor "a" para todo el mundo ensuciando el histórico.
+    """
+    if not ACTIVO and PORCENTAJE <= 0:
+        return ""
+    return (
+        '  gtag("set", "user_properties", '
+        '{ variante: (window.dvVariante || "a") });\n'
+    )
+
+
+def hoja_de_estilos() -> str:
+    """La hoja del rediseño, que se carga SIEMPRE.
+
+    Se carga también para la rama de control, y es a propósito: así el HTML es
+    idéntico en las dos ramas, que es toda la premisa del módulo. Dentro, cada
+    regla cuelga de `html[data-dv-var="b"]`, así que para el control no aplica
+    ninguna.
+
+    El coste es un archivo más que descargar en la rama A. A cambio se evita
+    que el HTML dependa de la cookie, que es lo que rompería la caché y el SEO.
+    """
+    if not ACTIVO and PORCENTAJE <= 0:
+        return ""
+    return ('<link rel="stylesheet" href="/static/v2.css?v=%s">\n'
+            % VERSION_ESTATICOS)

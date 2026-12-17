@@ -1,5 +1,14 @@
 // DondeVer PWA Service Worker — cache de assets estáticos
-const CACHE_NAME = 'dondever-v2';
+// OJO: este nombre tiene que subir en CADA despliegue que toque static/.
+//
+// La estrategia de abajo es cache-first para estáticos, así que un visitante
+// que vuelve se queda con el CSS y el JS viejos hasta que este nombre cambia
+// y el bloque de 'activate' borra la caché anterior.
+//
+// En un experimento A/B eso no es una molestia, es un falseo: la rama B
+// recibiría la hoja de estilos de la rama A y mediríamos dos veces lo mismo.
+// Debe ir sincronizado con ab.VERSION_ESTATICOS.
+const CACHE_NAME = 'dondever-v3';
 const STATIC_ASSETS = [
   '/static/logo.png',
   '/static/icon-192.png',
