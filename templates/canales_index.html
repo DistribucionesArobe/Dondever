@@ -129,6 +129,38 @@
         {% endfor %}
     </div>
     {% endif %}
+
+    {# ── Directorio completo ──────────────────────────────────────────
+       Va SIEMPRE, transmitan hoy o no. Hasta el 17/12/2026 esta página
+       listaba únicamente los canales con partidos del día, y por eso 26 de
+       los 39 canales curados no tenían ni un enlace interno en todo el
+       sitio: entre ellos /canal/ivc y /canal/bym-sport, la segunda y la
+       tercera página del sitio por tráfico orgánico.
+
+       Va DESPUÉS de los de hoy y antes de ad('bottom'): no se mueve ningún
+       bloque publicitario, solo se añade contenido entre medias. #}
+    {% if directorio %}
+    <section class="ch-directorio" style="max-width:900px;margin:2rem auto 0;padding:0 1rem;">
+        <h2 style="font-size:1.05rem;font-weight:800;margin-bottom:0.3rem;">Todos los canales</h2>
+        <p style="font-size:0.82rem;color:var(--text-secondary,#6b7280);margin-bottom:1rem;">
+            {{ total_curados }} canales con gu&iacute;a de programaci&oacute;n, transmitan hoy o no.
+        </p>
+        {% for grupo in directorio %}
+        <div style="margin-bottom:1.1rem;">
+            <h3 style="font-size:0.72rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:var(--text-secondary,#6b7280);margin-bottom:0.45rem;">{{ grupo.nombre }}</h3>
+            <div style="display:flex;flex-wrap:wrap;gap:0.4rem;">
+                {% for c in grupo.canales %}
+                <a href="/canal/{{ c.slug }}"
+                   style="display:inline-flex;align-items:center;gap:0.35rem;padding:0.35rem 0.7rem;border-radius:8px;border:1px solid var(--border-main,#e5e7eb);background:var(--bg-card,#fff);color:var(--text-primary,#0f172a);font-size:0.8rem;font-weight:600;text-decoration:none;">
+                    {{ c.name }}
+                    {%- if c.hoy %} <span style="font-size:0.6rem;font-weight:700;color:#059669;">&bull; hoy</span>{% endif %}
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+        {% endfor %}
+    </section>
+    {% endif %}
 </main>
 
 {{ ad('bottom') }}

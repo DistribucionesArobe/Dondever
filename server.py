@@ -2995,6 +2995,53 @@ async def canales_index(request: Request):
     # Sort: most games first
     sorted_channels = sorted(channels.values(), key=lambda c: len(c["games"]), reverse=True)
 
+    # ── Directorio COMPLETO de canales, siempre ──────────────────────────
+    #
+    # Esta lista se construía solo con los canales que transmiten HOY. El
+    # efecto, medido el 17/12/2026: 26 de los 39 canales curados no tenían NI
+    # UN enlace interno fijo en todo el sitio. Entre ellos `ivc` y
+    # `bym-sport`, que son la segunda y la tercera página del sitio por
+    # tráfico orgánico (1.073 y 1.021 clics en 28 días, 2.094 entre las dos).
+    #
+    # Fuera de la temporada de su liga esas páginas quedaban sostenidas
+    # únicamente por el sitemap: sin enlaces, Google las rastrea menos y les
+    # reparte menos autoridad, justo cuando dejan de aparecer entre los
+    # partidos del día.
+    #
+    # El directorio usa CHANNEL_PAGES, que es la misma lista blanca que
+    # decide si /canal/{slug} devuelve 200 o 404 (ver _pagina_curada). Tiene
+    # que ser la misma: enlazar con otro criterio sería fabricar enlaces
+    # internos rotos, que es lo contrario de lo que se busca.
+    _hoy = {c["slug"] for c in sorted_channels}
+    _PAIS_NOMBRE = {
+        "MX": "México", "US": "Estados Unidos", "VE": "Venezuela",
+        "ES": "España", "AR": "Argentina", "CO": "Colombia", "PE": "Perú",
+        "CL": "Chile", "DO": "República Dominicana", "PA": "Panamá",
+        "LATAM": "Latinoamérica",
+    }
+    directorio: dict = {}
+    for _slug, _info in CHANNEL_PAGES.items():
+        _pais = _info.get("country", "LATAM")
+        directorio.setdefault(_pais, []).append({
+            "slug": _slug,
+            "name": _info.get("name", _slug),
+            "type": _info.get("type", "cable"),
+            "hoy": _slug in _hoy,
+        })
+    for _lista in directorio.values():
+        _lista.sort(key=lambda c: c["name"].lower())
+    # México y Estados Unidos primero: son el mercado principal y el que más
+    # paga (RPM 297 contra 11 de Venezuela, AdSense 10-16/12/2026).
+    _orden = ["MX", "US", "VE", "ES", "AR", "CO", "PE", "CL", "DO", "PA",
+              "LATAM"]
+    directorio_ordenado = [
+        {"pais": p, "nombre": _PAIS_NOMBRE.get(p, p), "canales": directorio[p]}
+        for p in _orden if p in directorio
+    ] + [
+        {"pais": p, "nombre": _PAIS_NOMBRE.get(p, p), "canales": v}
+        for p, v in directorio.items() if p not in _orden
+    ]
+
     return templates.TemplateResponse(
         request,
         "canales_index.html",
@@ -3002,6 +3049,8 @@ async def canales_index(request: Request):
             "channels": sorted_channels,
             "total_channels": len(sorted_channels),
             "total_games": len(games),
+            "directorio": directorio_ordenado,
+            "total_curados": len(CHANNEL_PAGES),
         },
     )
 
