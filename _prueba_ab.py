@@ -325,6 +325,100 @@ print(f"  ({len(REGLAS)} reglas revisadas)")
 
 
 # ─────────────────────────────────────────────────────────────────────
+print("\nDÍA Y NOCHE")
+# ─────────────────────────────────────────────────────────────────────
+
+# El sitio ya trae su interruptor: dark-mode.js pone <html data-theme>. Esta
+# hoja tiene que engancharse a ESE atributo, no inventar otro, o habría dos
+# sistemas de tema peleándose.
+comprueba("el tema se engancha al data-theme que ya existe",
+          '[data-theme="dark"]' in css_real)
+comprueba("hay respaldo para antes de que corra el JavaScript",
+          ':not([data-theme])' in css_real
+          and "prefers-color-scheme: dark" in css)
+comprueba("dark-mode.js sigue siendo quien pone el atributo",
+          'setAttribute(\'data-theme\'' in
+          (AQUI / "static" / "dark-mode.js").read_text(encoding="utf-8"))
+
+# Ninguna regla puede llevar un color fijo: si lo llevara, ese color sería el
+# mismo de día y de noche.
+# Se excluyen los tres bloques de tokens, que son justo donde los colores
+# fijos TIENEN que estar.
+_TOKENS = ('html[data-dv-var="b"]', 'html[data-dv-var="b"][data-theme="dark"]',
+           'html[data-dv-var="b"]:not([data-theme])')
+colores_fijos = [sel for sel, decl in REGLAS
+                 if sel not in _TOKENS
+                 and re.search(r"#[0-9A-Fa-f]{3,8}\b|rgba?\(", decl)]
+comprueba("ninguna regla lleva un color fijo (todos por token)",
+          not colores_fijos, str(colores_fijos[:3]))
+
+# Y los dos temas tienen que definir TODOS los tokens que usan las reglas.
+usados = set(re.findall(r"var\((--dv2-[a-z-]+)\)", css_real))
+bloques = dict(re.findall(r"(html\[data-dv-var=\"b\"\][^{]*)\{([^}]*)\}", css_real))
+
+
+def _definidos(clave):
+    for sel, cuerpo in bloques.items():
+        if clave in sel:
+            return set(re.findall(r"(--dv2-[a-z-]+)\s*:", cuerpo))
+    return set()
+
+
+dia = _definidos('html[data-dv-var="b"] {') or _definidos('"b"]')
+noche = _definidos('[data-theme="dark"]')
+# --dv2-ui y --dv2-num son tipografía, no color: se definen una vez en el
+# bloque base y los dos temas los heredan. No tienen que repetirse.
+_COMPARTIDOS = {"--dv2-ui", "--dv2-num"}
+for nombre, tokens in (("día", dia), ("noche", noche | _COMPARTIDOS)):
+    faltan = usados - tokens
+    comprueba(f"el tema de {nombre} define todos los tokens que se usan",
+              not faltan, str(sorted(faltan)[:4]))
+
+
+def _lum(hx):
+    hx = hx.lstrip("#")
+    c = [int(hx[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    c = [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+
+
+def _contraste(a, b):
+    la, lb = _lum(a), _lum(b)
+    hi, lo = max(la, lb), min(la, lb)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+# Contraste MEDIDO, no estimado. El encargo pide AA, y el verde #54DA84 sobre
+# blanco se queda en 2,3:1: por eso el día lleva un verde más profundo.
+def _valor(cuerpo_sel, token):
+    for sel, cuerpo in bloques.items():
+        if sel.strip() == cuerpo_sel.strip() or (
+                cuerpo_sel != 'html[data-dv-var="b"] ' and cuerpo_sel in sel):
+            m = re.search(rf"{token}\s*:\s*(#[0-9A-Fa-f]{{6}})", cuerpo)
+            if m:
+                return m.group(1)
+    return None
+
+
+# La clave del día es el selector EXACTO del bloque base. Antes se buscaba
+# con la llave incluida ('...{') y nunca casaba, así que las cuatro medidas
+# del día se saltaban en silencio. Justo el tipo de prueba vacía que llevo
+# toda la semana quitando.
+for nombre, clave in (("día", 'html[data-dv-var="b"] '),
+                      ("noche", '[data-theme="dark"]')):
+    bg = _valor(clave, "--dv2-bg")
+    for token, minimo in (("--dv2-text", 4.5), ("--dv2-muted", 4.5),
+                          ("--dv2-green", 3.0), ("--dv2-live", 3.0)):
+        col = _valor(clave, token)
+        if not (bg and col):
+            continue
+        r = _contraste(col, bg)
+        comprueba(f"{nombre}: {token} sobre el fondo contrasta "
+                  f"{r:.1f}:1 (mínimo {minimo})",
+                  r >= minimo)
+
+
+# ─────────────────────────────────────────────────────────────────────
 print("\nEL SERVICE WORKER NO SERVIRÁ CSS VIEJO")
 # ─────────────────────────────────────────────────────────────────────
 

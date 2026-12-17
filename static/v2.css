@@ -33,21 +33,91 @@
  * marcado, que es justo lo que mantiene el HTML idéntico entre ramas.
  */
 
+/* ── DÍA Y NOCHE ──
+ *
+ * El sitio ya trae su propio interruptor: static/dark-mode.js pone
+ * <html data-theme="dark"> o "light", lo guarda en localStorage y, la
+ * primera vez, hace caso a la preferencia del sistema. Esta hoja se engancha
+ * a ESE atributo en vez de inventar otro, para que el botón que ya existe
+ * siga mandando y no haya dos sistemas de tema peleándose.
+ *
+ * El día es el defecto y la noche lo sobreescribe. Y hay un tercer bloque
+ * para el instante en que todavía no hay atributo —antes de que corra el
+ * JavaScript— en el que se sigue la preferencia del sistema: sin él, quien
+ * tiene el móvil en oscuro vería un destello blanco en cada carga.
+ *
+ * Los colores del día NO son los de la noche aclarados. El verde #54DA84
+ * sobre blanco se queda en 2,3:1 de contraste, que no pasa AA ni de lejos,
+ * así que el día lleva un verde y un rojo más profundos. Lo mismo con el
+ * texto secundario.
+ */
+
 html[data-dv-var="b"] {
-  --dv2-bg: #101722;
-  --dv2-surface: #1C2736;
-  --dv2-surface-2: #243041;
-  --dv2-green: #54DA84;
-  --dv2-live: #FF505E;
-  --dv2-text: #F4F6FA;
-  --dv2-muted: #94A3B8;
-  --dv2-border: #334155;
+  /* Tipografía y medidas: iguales de día y de noche. */
   --dv2-ui: "Manrope", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --dv2-num: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+
+  /* ── DÍA ── */
+  --dv2-bg: #F1F4F9;
+  --dv2-surface: #FFFFFF;
+  --dv2-surface-2: #E9EEF5;
+  --dv2-green: #0E8F4C;
+  --dv2-green-suave: rgba(14, 143, 76, 0.12);
+  --dv2-green-borde: rgba(14, 143, 76, 0.35);
+  --dv2-live: #D92D3C;
+  --dv2-live-suave: rgba(217, 45, 60, 0.10);
+  --dv2-live-borde: rgba(217, 45, 60, 0.32);
+  --dv2-stream: #1F6FB2;
+  --dv2-stream-suave: rgba(31, 111, 178, 0.10);
+  --dv2-stream-borde: rgba(31, 111, 178, 0.30);
+  --dv2-text: #0F172A;
+  --dv2-muted: #566274;
+  --dv2-border: #D5DDE8;
 
   background: var(--dv2-bg);
   color: var(--dv2-text);
   font-family: var(--dv2-ui);
+}
+
+/* ── NOCHE ── */
+html[data-dv-var="b"][data-theme="dark"] {
+  --dv2-bg: #101722;
+  --dv2-surface: #1C2736;
+  --dv2-surface-2: #243041;
+  --dv2-green: #54DA84;
+  --dv2-green-suave: rgba(84, 218, 132, 0.14);
+  --dv2-green-borde: rgba(84, 218, 132, 0.45);
+  --dv2-live: #FF505E;
+  --dv2-live-suave: rgba(255, 80, 94, 0.13);
+  --dv2-live-borde: rgba(255, 80, 94, 0.40);
+  --dv2-stream: #8CC4F5;
+  --dv2-stream-suave: rgba(91, 169, 240, 0.13);
+  --dv2-stream-borde: rgba(91, 169, 240, 0.40);
+  --dv2-text: #F4F6FA;
+  --dv2-muted: #94A3B8;
+  --dv2-border: #334155;
+}
+
+/* Antes de que corra el JavaScript no hay atributo. Sin esto, quien tiene el
+ * sistema en oscuro vería un destello blanco en cada carga. */
+@media (prefers-color-scheme: dark) {
+  html[data-dv-var="b"]:not([data-theme]) {
+    --dv2-bg: #101722;
+    --dv2-surface: #1C2736;
+    --dv2-surface-2: #243041;
+    --dv2-green: #54DA84;
+    --dv2-green-suave: rgba(84, 218, 132, 0.14);
+    --dv2-green-borde: rgba(84, 218, 132, 0.45);
+    --dv2-live: #FF505E;
+    --dv2-live-suave: rgba(255, 80, 94, 0.13);
+    --dv2-live-borde: rgba(255, 80, 94, 0.40);
+    --dv2-stream: #8CC4F5;
+    --dv2-stream-suave: rgba(91, 169, 240, 0.13);
+    --dv2-stream-borde: rgba(91, 169, 240, 0.40);
+    --dv2-text: #F4F6FA;
+    --dv2-muted: #94A3B8;
+    --dv2-border: #334155;
+  }
 }
 
 html[data-dv-var="b"] body {
@@ -217,7 +287,7 @@ html[data-dv-var="b"] .game-card {
  * grita, y cuando hay seis partidos en vivo la página entera grita. */
 html[data-dv-var="b"] .game-card.live {
   background: var(--dv2-surface);
-  border-color: rgba(255, 80, 94, 0.45);
+  border-color: var(--dv2-live-borde);
 }
 
 html[data-dv-var="b"] .game-card.final {
@@ -259,8 +329,8 @@ html[data-dv-var="b"] .game-card.live .team-score {
 }
 
 html[data-dv-var="b"] .live-badge {
-  background: rgba(255, 80, 94, 0.13);
-  border: 1px solid rgba(255, 80, 94, 0.4);
+  background: var(--dv2-live-suave);
+  border: 1px solid var(--dv2-live-borde);
   color: var(--dv2-live);
   font-size: 0.6rem;
   font-weight: 800;
@@ -294,15 +364,15 @@ html[data-dv-var="b"] .channel-tag {
 
 html[data-dv-var="b"] .channel-tag.free,
 html[data-dv-var="b"] .channel-tag.free-mx {
-  background: rgba(84, 218, 132, 0.14) !important;
-  border-color: rgba(84, 218, 132, 0.45) !important;
+  background: var(--dv2-green-suave) !important;
+  border-color: var(--dv2-green-borde) !important;
   color: var(--dv2-green) !important;
 }
 
 html[data-dv-var="b"] .channel-tag.streaming {
-  background: rgba(91, 169, 240, 0.13) !important;
-  border-color: rgba(91, 169, 240, 0.4) !important;
-  color: #8CC4F5 !important;
+  background: var(--dv2-stream-suave) !important;
+  border-color: var(--dv2-stream-borde) !important;
+  color: var(--dv2-stream) !important;
 }
 
 html[data-dv-var="b"] .channel-tag.unknown {
