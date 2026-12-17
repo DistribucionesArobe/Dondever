@@ -336,6 +336,39 @@
 </div>
 {% endif %}
 
+{# ── Directorio completo de ligas ──────────────────────────────────────
+   Va SIEMPRE, tengan resultados recientes o no.
+
+   El bloque de arriba sale de _res_enlaces_ligas(), que corta en 14 y solo
+   incluye ligas con resultados de los últimos días. Y la portada solo
+   enlaza las que tienen tabla cargada ese día. Entre las dos cosas, la
+   mayoría de las 70 páginas /liga/ no tenía ningún enlace interno fijo —
+   incluida /liga/lvbp, que es la cuarta del sitio por tráfico.
+
+   Enlaza a /liga/{slug} (calendario y canales), no a /resultados/liga/,
+   que es otra página. #}
+{% if directorio_ligas %}
+<section class="res-directorio" style="max-width:900px;margin:2rem auto 0;padding:0 1rem;">
+    <h2 style="font-size:1.05rem;font-weight:800;margin-bottom:0.3rem;">Todas las ligas</h2>
+    <p style="font-size:0.82rem;color:var(--text-secondary,#6b7280);margin-bottom:1rem;">
+        Calendario, resultados y canales de cada competici&oacute;n.
+    </p>
+    {% for grupo in directorio_ligas %}
+    <div style="margin-bottom:1.1rem;">
+        <h3 style="font-size:0.72rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:var(--text-secondary,#6b7280);margin-bottom:0.45rem;">{{ grupo.nombre }}</h3>
+        <div style="display:flex;flex-wrap:wrap;gap:0.4rem;">
+            {% for l in grupo.ligas %}
+            <a href="/liga/{{ l.slug }}"
+               style="display:inline-flex;align-items:center;gap:0.3rem;padding:0.35rem 0.7rem;border-radius:8px;border:1px solid var(--border-main,#e5e7eb);background:var(--bg-card,#fff);color:var(--text-primary,#0f172a);font-size:0.8rem;font-weight:600;text-decoration:none;">
+                {{ l.emoji }} {{ l.nombre }}
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+    {% endfor %}
+</section>
+{% endif %}
+
 </main>
 
 {#- Con una sola liga, el de arriba ya quedo justo encima de esto y no hay

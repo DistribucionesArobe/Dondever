@@ -2561,6 +2561,68 @@ def _res_enlaces_ligas(grupos):
     return salida[:14]
 
 
+_DIRECTORIO_LIGAS_CACHE: list = []
+
+
+def _directorio_ligas() -> list:
+    """Las 70 ligas agrupadas por deporte, para enlazarlas todas.
+
+    POR QUÉ: `/liga/{slug}` no tenía ningún índice. La portada solo enlaza
+    las ligas con tabla cargada ESE día, y `/resultados` como mucho catorce,
+    y solo las que tuvieron resultados recientes (ver `_res_enlaces_ligas`,
+    que corta en [:14]). El resto quedaba sostenido por el sitemap, igual que
+    les pasaba a 26 de los 39 canales.
+
+    Son 70 páginas, el triple que los canales, y entre ellas está
+    `/liga/lvbp`: 1.008 clics en 28 días, la cuarta del sitio.
+
+    Se construye desde LEAGUES y LEAGUES_INDIVIDUAL, que son las mismas
+    listas de las que depende la ruta `/liga/{slug}` para no devolver 404.
+    """
+    # Caché a mano y no @lru_cache: functools se importa 350 líneas más
+    # abajo en este archivo, así que el decorador no existe todavía aquí.
+    if _DIRECTORIO_LIGAS_CACHE:
+        return _DIRECTORIO_LIGAS_CACHE
+
+    _NOMBRE_DEPORTE = {
+        "soccer": "Fútbol", "football": "Fútbol americano",
+        "basketball": "Básquetbol", "baseball": "Béisbol",
+        "hockey": "Hockey", "mma": "Artes marciales", "boxing": "Boxeo",
+        "motor": "Motor", "racing": "Motor", "tennis": "Tenis",
+        "golf": "Golf", "handball": "Balonmano",
+    }
+    por_deporte: dict = {}
+    # ALL_LEAGUES = LEAGUES + LEAGUES_INDIVIDUAL (nascar, indycar, atp, wta,
+    # pga). Se usa ALL_LEAGUES porque es exactamente el catálogo del que
+    # depende la ruta /liga/{slug} para no devolver 404.
+    fuentes = [ALL_LEAGUES]
+    for fuente in fuentes:
+        for slug, datos in fuente.items():
+            try:
+                deporte, _id, nombre, emoji = datos
+            except (ValueError, TypeError):
+                continue
+            por_deporte.setdefault(deporte, []).append(
+                {"slug": slug, "nombre": nombre, "emoji": emoji})
+    for lista in por_deporte.values():
+        lista.sort(key=lambda x: x["nombre"].lower())
+    # Fútbol y béisbol primero: son el 46 de los 63 partidos de un día normal
+    # y de donde sale el tráfico (LVBP, Liga MX, Copa del Rey).
+    orden = ["soccer", "baseball", "basketball", "football", "hockey",
+             "tennis", "golf", "motor", "racing", "mma", "boxing", "handball"]
+    salida = [
+        {"deporte": d, "nombre": _NOMBRE_DEPORTE.get(d, d.title()),
+         "ligas": por_deporte[d]}
+        for d in orden if d in por_deporte
+    ]
+    salida += [
+        {"deporte": d, "nombre": _NOMBRE_DEPORTE.get(d, d.title()), "ligas": v}
+        for d, v in por_deporte.items() if d not in orden
+    ]
+    _DIRECTORIO_LIGAS_CACHE.extend(salida)
+    return salida
+
+
 async def _res_render(request, fechas, *, activa, titulo_h1, subtitulo, seo_title,
                       seo_desc, canonical, noindex, cuando_texto="",
                       liga_nombre="", base_tira="/resultados"):
@@ -2570,6 +2632,7 @@ async def _res_render(request, fechas, *, activa, titulo_h1, subtitulo, seo_titl
         "sports_grouped": grupos,
         "dias": _res_tira_dias(activa, base_tira),
         "ligas_enlaces": _res_enlaces_ligas(grupos) if not liga_nombre else [],
+        "directorio_ligas": _directorio_ligas(),
         "h1": titulo_h1,
         "subtitulo": subtitulo,
         "seo_title": seo_title,
@@ -2616,6 +2679,7 @@ async def resultados_liga(request: Request, league_slug: str):
         "sports_grouped": grupos,
         "dias": _res_tira_dias(hoy),
         "ligas_enlaces": [],
+        "directorio_ligas": _directorio_ligas(),
         "h1": f'Resultados de <span class="accent">{nombre}</span>',
         "subtitulo": "Marcadores finales de los ultimos dias",
         "seo_title": f"Resultados de {nombre}: marcadores y quien gano | DondeVer",

@@ -85,6 +85,35 @@ comprueba("ningún enlace apunta a una página de canal inexistente",
 
 
 # ─────────────────────────────────────────────────────────────────────
+print("\nLIGAS — 70 páginas que tampoco tenían índice")
+# ─────────────────────────────────────────────────────────────────────
+#
+# Mismo problema que los canales, el triple de grande. La portada solo
+# enlaza las ligas con tabla cargada ese día, y el bloque de arriba de
+# /resultados corta en 14 y solo incluye las que tuvieron resultados
+# recientes (`_res_enlaces_ligas`, `salida[:14]`). Entre medias se quedaba
+# /liga/lvbp, que es la cuarta página del sitio: 1.008 clics en 28 días.
+
+resultados_html = cli.get("/resultados").text
+ligas_enlazadas = enlaces(resultados_html, "/liga/")
+todas = set(server.ALL_LEAGUES)
+
+sin_enlace = sorted(todas - ligas_enlazadas)
+comprueba(f"las {len(todas)} ligas tienen enlace desde /resultados",
+          not sin_enlace, str(sin_enlace[:6]))
+for clave in ("lvbp", "liga-mx", "primera-feb"):
+    if clave in todas:
+        comprueba(f"/liga/{clave} está enlazado", clave in ligas_enlazadas)
+comprueba("el directorio de ligas no depende de los resultados del día",
+          "Todas las ligas" in resultados_html)
+# Y enlaza a /liga/, que es la página con calendario y canales, NO a
+# /resultados/liga/, que es otra distinta.
+comprueba("enlaza a /liga/, no solo a /resultados/liga/",
+          len(ligas_enlazadas) > len(enlaces(resultados_html,
+                                             "/resultados/liga/")))
+
+
+# ─────────────────────────────────────────────────────────────────────
 print("\nNO SE HA MOVIDO NINGÚN ANUNCIO")
 # ─────────────────────────────────────────────────────────────────────
 
