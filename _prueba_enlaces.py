@@ -114,6 +114,85 @@ comprueba("enlaza a /liga/, no solo a /resultados/liga/",
 
 
 # ─────────────────────────────────────────────────────────────────────
+print("\nUNA FICHA QUE NO EXISTE NO PUEDE LLEVAR A OTRO PARTIDO")
+# ─────────────────────────────────────────────────────────────────────
+#
+# El respaldo de base de datos de `/partido/{a}-vs-{b}-{fecha}` pedía
+# `SELECT id FROM games WHERE game_date = :gd ORDER BY date_utc DESC LIMIT
+# 20`, recorría las filas y redirigía a la PRIMERA. Sin mirar los equipos.
+#
+# Es decir: cualquier slug que no casara —uno viejo, un equipo renombrado,
+# un enlace mal copiado— mandaba al visitante y a Googlebot a un partido
+# ARBITRARIO de ese día. A escala del histórico de /partido/, eso es
+# fabricar redirecciones a contenido equivocado.
+
+
+class _Res:
+    def __init__(self, filas):
+        self._f = filas
+
+    def mappings(self):
+        return self
+
+    def all(self):
+        return self._f
+
+
+class _Ses:
+    def __init__(self, filas):
+        self._f = filas
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *a):
+        return False
+
+    async def execute(self, *a, **k):
+        return _Res(self._f)
+
+
+import db  # noqa: E402
+
+_FILAS = [
+    {"id": "999", "home_name": "Boston Celtics", "away_name": "Brooklyn Nets"},
+    {"id": "998", "home_name": "Toronto Raptors", "away_name": "OKC Thunder"},
+]
+_ses_original = db.async_session
+_todays_original = server.get_todays_games
+
+
+async def _sin_juegos(*a, **k):
+    return []
+
+
+db.async_session = lambda: _Ses(_FILAS)
+server.get_todays_games = _sin_juegos
+try:
+    r = cli.get("/partido/real-madrid-vs-barcelona-2026-12-17",
+                follow_redirects=False)
+    comprueba("un partido que no existe devuelve 410, no redirige a otro",
+              r.status_code == 410,
+              f"devolvió {r.status_code} hacia {r.headers.get('location')}")
+
+    r = cli.get("/partido/boston-celtics-vs-brooklyn-nets-2026-12-17",
+                follow_redirects=False)
+    comprueba("el partido que sí está en la base redirige al suyo",
+              r.status_code == 302 and r.headers.get("location") == "/juego/999",
+              f"{r.status_code} {r.headers.get('location')}")
+
+    # La fuente y nosotros no siempre coincidimos en quién es local.
+    r = cli.get("/partido/brooklyn-nets-vs-boston-celtics-2026-12-17",
+                follow_redirects=False)
+    comprueba("con los equipos al revés, también encuentra el suyo",
+              r.status_code == 302 and r.headers.get("location") == "/juego/999",
+              f"{r.status_code} {r.headers.get('location')}")
+finally:
+    db.async_session = _ses_original
+    server.get_todays_games = _todays_original
+
+
+# ─────────────────────────────────────────────────────────────────────
 print("\nNO SE HA MOVIDO NINGÚN ANUNCIO")
 # ─────────────────────────────────────────────────────────────────────
 

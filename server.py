@@ -3552,17 +3552,39 @@ async def game_semantic(request: Request, slug: str):
             from sqlalchemy import text as sa_text
             from db import async_session
             async with async_session() as session:
+                # ── Se piden también los nombres, y AHORA SE COMPRUEBAN ──
+                #
+                # Antes esto pedía solo `SELECT id`, recorría las 20 filas y
+                # redirigía a la PRIMERA. Es decir: cualquier
+                # /partido/{a}-vs-{b}-{fecha} cuyos equipos no casaran —un
+                # slug viejo, un nombre de equipo que cambió, un enlace mal
+                # copiado— mandaba al visitante y a Googlebot a un partido
+                # ARBITRARIO de ese día, sin ninguna relación con el que
+                # pedía.
+                #
+                # A escala del histórico de /partido/, eso es fabricar
+                # redirecciones a contenido equivocado. En Search Console hay
+                # 5.875 páginas en el cubo "Página con redirección"; parte de
+                # ellas salen por aquí.
                 result = await session.execute(
                     sa_text("""
-                        SELECT id FROM games
+                        SELECT id, home_name, away_name FROM games
                         WHERE game_date = :gd
-                        ORDER BY date_utc DESC LIMIT 20
+                        ORDER BY date_utc DESC LIMIT 60
                     """),
                     {"gd": date_str}
                 )
                 for row in result.mappings().all():
-                    # We found a game_id, redirect to /juego/ which can handle it
-                    return RedirectResponse(url=f"/juego/{row['id']}", status_code=302)
+                    h = _slugify(row["home_name"] or "")
+                    a = _slugify(row["away_name"] or "")
+                    # Los dos equipos, en cualquier orden: la fuente y
+                    # nosotros no siempre coincidimos en quién es local.
+                    if ((h == slug_part_1 and a == slug_part_2)
+                            or (a == slug_part_1 and h == slug_part_2)):
+                        return RedirectResponse(url=f"/juego/{row['id']}",
+                                                status_code=302)
+                # Si ninguna fila casa, NO se redirige. Cae al 410 de abajo,
+                # que es la respuesta correcta: ese partido no existe aquí.
         except Exception:
             pass
 
