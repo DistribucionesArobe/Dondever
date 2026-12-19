@@ -140,10 +140,18 @@
        Va DESPUÉS de los de hoy y antes de ad('bottom'): no se mueve ningún
        bloque publicitario, solo se añade contenido entre medias. #}
     {% if directorio %}
-    <section class="ch-directorio" style="max-width:900px;margin:2rem auto 0;padding:0 1rem;">
-        <h2 style="font-size:1.05rem;font-weight:800;margin-bottom:0.3rem;">Todos los canales</h2>
-        <p style="font-size:0.82rem;color:var(--text-secondary,#6b7280);margin-bottom:1rem;">
-            {{ total_curados }} canales con gu&iacute;a de programaci&oacute;n, transmitan hoy o no.
+    {# Plegado por defecto, y es una decision medida.
+       Desplegado, el directorio mete ~710 px entre el contenido y
+       ad('bottom'): casi una pantalla de movil. Ese bloque ya es el de peor
+       visibilidad del sitio (22,66 % segun el comentario de
+       resultados.html), y empujarlo mas lo empeora.
+       Con <details> los 39 enlaces siguen en el HTML —Googlebot los lee
+       igual, no hay JavaScript de por medio— y el anuncio no se mueve. #}
+    <section class="ch-directorio" style="max-width:900px;margin:1.2rem auto 0;padding:0 1rem;">
+        <details>
+        <summary style="cursor:pointer;font-size:1rem;font-weight:800;list-style:revert;">Todos los canales <span style="font-weight:600;font-size:0.8rem;color:var(--text-secondary,#6b7280);">({{ total_curados }})</span></summary>
+        <p style="font-size:0.82rem;color:var(--text-secondary,#6b7280);margin:0.6rem 0 1rem;">
+            Canales con gu&iacute;a de programaci&oacute;n, transmitan hoy o no.
         </p>
         {% for grupo in directorio %}
         <div style="margin-bottom:1.1rem;">
@@ -159,6 +167,7 @@
             </div>
         </div>
         {% endfor %}
+        </details>
     </section>
     {% endif %}
 </main>

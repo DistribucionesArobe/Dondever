@@ -51,6 +51,13 @@
     <meta name="twitter:description" content="{{ total_games }} juegos de {{ league_name }} hoy. Horarios y canales en {{ mercados }}.">
     <link rel="canonical" href="{{ app_url }}/liga/{{ league_slug }}">
     {{ hreflang_tags(request.url) }}
+    {#
+      Par hreflang con la página en inglés de esta liga. hreflang_tags() solo
+      emite locales es-*, así que esto no pisa nada; y /en/baseball/* ya declara
+      hreflang="es" de vuelta hacia aquí, con lo que el par queda recíproco,
+      que es lo que Google exige para hacerle caso.
+    #}
+    {% if pagina_en %}<link rel="alternate" hreflang="en" href="{{ app_url }}/en/baseball/{{ pagina_en }}">{% endif %}
     <!-- JSON-LD: BreadcrumbList -->
     <script type="application/ld+json">
     {
@@ -842,6 +849,21 @@
         </div>
         {% endif %}
 
+    {% endif %}
+
+    {#
+      Enlace a la versión en inglés de esta liga.
+
+      Hasta el 19/12/2026 /en/baseball/* no recibía un solo enlace interno:
+      solo se enlazaban esas tres páginas entre sí. Es la única cosa en inglés
+      del sitio que rankea —LIDOM en posición 9,3 con 1,1 % de CTR— y estaba
+      aislada. Va dentro de <main> y antes del anuncio, para no empujarlo.
+    #}
+    {% if pagina_en %}
+    <div style="max-width:900px;margin:1.25rem auto 0;padding:0 1rem;text-align:center;">
+        <a href="/en/baseball/{{ pagina_en }}" hreflang="en"
+           style="display:inline-block;font-size:0.8rem;font-weight:700;color:#059669;border:1px solid #a7f3d0;padding:0.45rem 0.9rem;border-radius:8px;text-decoration:none;">&#127482;&#127480; In English: {{ league_name }} schedule, TV channels and standings &rarr;</a>
+    </div>
     {% endif %}
 </main>
 

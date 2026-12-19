@@ -1541,6 +1541,24 @@
         {% for cs, cn, cf in paises_ficha %}
         <a href="/equipo/{{ team_slug }}/en/{{ cs }}" title="Dónde ver {{ team_name }} en {{ cn }}: canales y hora local" style="display:inline-block;padding:0.35rem 0.75rem;border-radius:8px;background:#f3f4f6;color:#374151;text-decoration:none;font-size:0.75rem;font-weight:600;margin-right:0.4rem;margin-bottom:0.3rem;">{{ cf }} Ver en {{ cn }}</a>
         {% endfor %}
+        {#
+          Versión en inglés, cuando existe.
+
+          La etiqueta hreflang de la cabecera lleva meses puesta y no ha servido
+          de nada: medido en Search Console el 19/12/2026, USA, 28 días,
+          /en/phillies estaba en posición 24,5, /en/dodgers en 26,6,
+          /en/cowboys en 30,2 y /en/yankees en 30,9 — 3.123 impresiones entre
+          las cuatro y CERO clics. hreflang le dice a Google qué versión servir
+          a quién; no es un voto de enlace. Estas 23 páginas no recibían un
+          solo enlace visible desde el sitio, y por eso están en la tercera
+          página.
+
+          Esto no las va a poner primeras: compiten con ESPN y CBS Sports por
+          "cowboys game today". Pero sacarlas del aislamiento cuesta una línea.
+        #}
+        {% if en_alt %}
+        <a href="{{ en_alt }}" hreflang="en" title="{{ team_name }} TV schedule in English" style="display:inline-block;padding:0.35rem 0.75rem;border-radius:8px;background:#f3f4f6;color:#374151;text-decoration:none;font-size:0.75rem;font-weight:600;margin-right:0.4rem;margin-bottom:0.3rem;">&#127482;&#127480; In English</a>
+        {% endif %}
     </div>
 
     {# ══ EQUIPOS RELACIONADOS ══ #}

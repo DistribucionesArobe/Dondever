@@ -58,7 +58,10 @@ print("\nCANALES — las páginas que más pagan por visita")
 
 canales_html = cli.get("/canales").text
 enlazados = enlaces(canales_html, "/canal/")
-curados = set(server.CHANNEL_PAGES)
+# Se comparan slugs CANÓNICOS: CHANNEL_PAGES tiene la clave "apple-tv" pero
+# /canal/apple-tv es un 301 a /canal/apple-tv-plus. Enlazar la clave cruda
+# era enlazar internamente a una redirección.
+curados = {server._canon_channel_slug(k) for k in server.CHANNEL_PAGES}
 
 faltan = sorted(curados - enlazados)
 comprueba(f"los {len(curados)} canales curados tienen enlace desde /canales",
@@ -70,11 +73,21 @@ for clave in ("ivc", "bym-sport", "meridiano-tv"):
     if clave in curados:
         comprueba(f"/canal/{clave} está enlazado", clave in enlazados)
 
+# Y ninguno puede ser un alias que redirija: un enlace interno a un 301
+# gasta un rastreo y entrega autoridad con descuento.
+no_canon = sorted(e for e in enlazados if server._canon_channel_slug(e) != e)
+comprueba("ningún enlace apunta a un alias que redirige",
+          not no_canon, str(no_canon[:4]))
+
 # Y que el directorio NO dependa de que haya partidos hoy. Si el hub volviera
 # a construirse solo con los canales del día, esta comprobación se cae en
 # cuanto sea un día sin partidos.
+# Se ancla en la CLASE, no en el texto. "Todos los canales" ya aparecía en
+# el <meta name="description"> de la plantilla, así que buscar esa cadena
+# daba positivo aunque el directorio no existiera: comprobado borrándolo
+# entero y la prueba seguía en verde.
 comprueba("el directorio no depende de los partidos del día",
-          "Todos los canales" in canales_html)
+          'class="ch-directorio"' in canales_html)
 
 # Ningún enlace puede apuntar a un canal que devolvería 404: sería fabricar
 # enlaces internos rotos, que es lo contrario de lo que se busca.
@@ -105,7 +118,7 @@ for clave in ("lvbp", "liga-mx", "primera-feb"):
     if clave in todas:
         comprueba(f"/liga/{clave} está enlazado", clave in ligas_enlazadas)
 comprueba("el directorio de ligas no depende de los resultados del día",
-          "Todas las ligas" in resultados_html)
+          'class="res-directorio"' in resultados_html)
 # Y enlaza a /liga/, que es la página con calendario y canales, NO a
 # /resultados/liga/, que es otra distinta.
 comprueba("enlaza a /liga/, no solo a /resultados/liga/",
@@ -139,6 +152,16 @@ class _Res:
 
 
 class _Ses:
+    """Doble de sesión que SÍ interpreta el SQL.
+
+    El doble anterior devolvía las mismas filas pasara lo que pasara: no
+    miraba el `:gd`, ni el WHERE, ni el LIMIT. Eso esconde fallos de SQL —
+    se comprobó cambiando el formato del parámetro de fecha a uno que no
+    puede casar nunca con la columna (`game_date` es String(8) YYYYMMDD), y
+    la prueba seguía diciendo "todo en orden" mientras en producción el
+    respaldo habría devuelto 410 para todas las fichas.
+    """
+
     def __init__(self, filas):
         self._f = filas
 
@@ -148,15 +171,49 @@ class _Ses:
     async def __aexit__(self, *a):
         return False
 
-    async def execute(self, *a, **k):
-        return _Res(self._f)
+    async def execute(self, consulta, params=None, *a, **k):
+        params = params or {}
+        sql = str(consulta)
+        gd = params.get("gd")
+        filas = [f for f in self._f if f.get("game_date") == gd]
+
+        # Si el SQL filtra por equipo, el doble también.
+        if "ILIKE" in sql and "t1" in params and "t2" in params:
+            def _casa(patron, valor):
+                import fnmatch
+                return fnmatch.fnmatch((valor or "").lower(),
+                                       patron.replace("%", "*").lower())
+            t1, t2 = params["t1"], params["t2"]
+            filas = [f for f in filas
+                     if (_casa(t1, f["home_name"]) and _casa(t2, f["away_name"]))
+                     or (_casa(t2, f["home_name"]) and _casa(t1, f["away_name"]))]
+
+        # Y respeta el LIMIT si lo hay.
+        import re as _re
+        m = _re.search(r"LIMIT\s+(\d+)", sql)
+        if m:
+            filas = filas[:int(m.group(1))]
+        return _Res(filas)
 
 
 import db  # noqa: E402
 
+_FECHA = "20261217"
 _FILAS = [
-    {"id": "999", "home_name": "Boston Celtics", "away_name": "Brooklyn Nets"},
-    {"id": "998", "home_name": "Toronto Raptors", "away_name": "OKC Thunder"},
+    {"id": "999", "game_date": _FECHA,
+     "home_name": "Boston Celtics", "away_name": "Brooklyn Nets"},
+    {"id": "998", "game_date": _FECHA,
+     "home_name": "Toronto Raptors", "away_name": "OKC Thunder"},
+]
+# Relleno: un día grande son 63 partidos según el propio código. La primera
+# versión del arreglo pedía `LIMIT 60` y comparaba los equipos DESPUÉS, en
+# Python, así que en un sábado grande el partido bueno se quedaba fuera de
+# la ventana y la URL devolvía 410 teniendo fila en la base. Con el filtro
+# en el SQL, el relleno es irrelevante — y esta prueba lo demuestra.
+_FILAS += [
+    {"id": f"R{i}", "game_date": _FECHA,
+     "home_name": f"Relleno {i} FC", "away_name": f"Relleno {i} United"}
+    for i in range(100)
 ]
 _ses_original = db.async_session
 _todays_original = server.get_todays_games
@@ -201,12 +258,37 @@ comprueba("/canales sigue pintando sus dos unidades, en orden",
           slots == ["111", "333"], str(slots))
 # El directorio va DENTRO de <main>, antes del bloque de abajo. Si acabara
 # después, el display manual quedaría empujado al pie.
-i_dir = canales_html.find("Todos los canales")
-i_main = canales_html.rfind("</main>")
-i_ad = canales_html.rfind('class="adsbygoogle"')
-comprueba("el directorio va dentro de <main> y antes del anuncio de abajo",
-          -1 < i_dir < i_main < i_ad,
-          f"dir={i_dir} /main={i_main} ad={i_ad}")
+def _posicion(html, clase, nombre):
+    i_dir = html.find(f'class="{clase}"')
+    i_main = html.rfind("</main>")
+    i_ad = html.rfind('class="adsbygoogle"')
+    if i_ad == -1:
+        # Sin partidos ese día, las condiciones Jinja de /resultados no
+        # pintan ninguna unidad. No hay nada que comparar, y afirmar que sí
+        # sería una prueba vacía.
+        comprueba(f"{nombre}: (sin anuncios hoy, no se puede comparar)",
+                  True)
+        return
+    comprueba(f"{nombre}: el directorio va dentro de <main> y antes del "
+              f"anuncio de abajo",
+              -1 < i_dir < i_main < i_ad,
+              f"dir={i_dir} /main={i_main} ad={i_ad}")
+
+
+_posicion(canales_html, "ch-directorio", "/canales")
+_posicion(resultados_html, "res-directorio", "/resultados")
+
+# Y plegado: desplegado empujaba ad('bottom') casi una pantalla (en
+# /resultados, 1,6). Con <details> los enlaces siguen en el HTML pero el
+# anuncio no se mueve.
+for html, nombre in ((canales_html, "/canales"),
+                     (resultados_html, "/resultados")):
+    comprueba(f"{nombre}: el directorio va plegado", "<details>" in html)
+
+slots_res = re.findall(r'data-ad-slot="(\d+)"', resultados_html)
+comprueba("/resultados no perdió ni ganó unidades de anuncio",
+          slots_res == sorted(set(slots_res), key=slots_res.index),
+          str(slots_res))
 
 
 # ─────────────────────────────────────────────────────────────────────

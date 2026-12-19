@@ -2596,7 +2596,12 @@ def _directorio_ligas() -> list:
     # pga). Se usa ALL_LEAGUES porque es exactamente el catálogo del que
     # depende la ruta /liga/{slug} para no devolver 404.
     fuentes = [ALL_LEAGUES]
-    for fuente in fuentes:
+    # /liga/asobal tiene ruta propia, declarada antes del comodín, así que no
+    # está en ALL_LEAGUES. Era una de las páginas que el código ya
+    # documentaba como huérfana (ver el comentario del sitemap): si no se
+    # añade a mano aquí, este directorio la vuelve a dejar fuera.
+    extra = {"asobal": ("handball", "", "Balonmano ASOBAL", "\U0001f93e")}
+    for fuente in fuentes + [extra]:
         for slug, datos in fuente.items():
             try:
                 deporte, _id, nombre, emoji = datos
@@ -2619,8 +2624,14 @@ def _directorio_ligas() -> list:
         {"deporte": d, "nombre": _NOMBRE_DEPORTE.get(d, d.title()), "ligas": v}
         for d, v in por_deporte.items() if d not in orden
     ]
-    _DIRECTORIO_LIGAS_CACHE.extend(salida)
-    return salida
+    # Asignación, no extend: con extend, dos llamadas que se entrelazaran
+    # dejarían el doble de grupos en la caché. Hoy no puede pasar porque
+    # entre el `if` de arriba y esta línea no hay ningún await, pero basta
+    # con que alguien convierta una de estas rutas en `def` —FastAPI la
+    # movería al threadpool— para que sí. Probado: con cuatro hilos
+    # entrelazados a la fuerza salían 40 grupos en vez de 10.
+    _DIRECTORIO_LIGAS_CACHE[:] = salida
+    return _DIRECTORIO_LIGAS_CACHE
 
 
 async def _res_render(request, fechas, *, activa, titulo_h1, subtitulo, seo_title,
@@ -3086,8 +3097,13 @@ async def canales_index(request: Request):
     directorio: dict = {}
     for _slug, _info in CHANNEL_PAGES.items():
         _pais = _info.get("country", "LATAM")
+        # El slug CANÓNICO, no la clave cruda. CHANNEL_PAGES tiene
+        # "apple-tv" pero _canon_channel_slug lo manda a "apple-tv-plus", así
+        # que enlazar la clave era enlazar internamente a un 301: un rastreo
+        # de más y autoridad con descuento, justo en la página que este
+        # cambio quiere rescatar.
         directorio.setdefault(_pais, []).append({
-            "slug": _slug,
+            "slug": _canon_channel_slug(_slug),
             "name": _info.get("name", _slug),
             "type": _info.get("type", "cable"),
             "hoy": _slug in _hoy,
@@ -3548,7 +3564,6 @@ async def game_semantic(request: Request, slug: str):
     # Try DB as last resort
     if not game:
         try:
-            from db import get_team_history, get_team_upcoming
             from sqlalchemy import text as sa_text
             from db import async_session
             async with async_session() as session:
@@ -3566,13 +3581,38 @@ async def game_semantic(request: Request, slug: str):
                 # redirecciones a contenido equivocado. En Search Console hay
                 # 5.875 páginas en el cubo "Página con redirección"; parte de
                 # ellas salen por aquí.
+                # SIN LIMIT, y filtrando por equipo en el propio SQL.
+                #
+                # La primera versión de este arreglo pedía los 60 más
+                # recientes del día y comparaba los equipos después, en
+                # Python. Dos problemas medidos:
+                #
+                #   · El propio código dice que un día normal son 63
+                #     partidos. 63 > 60: en un sábado grande, el partido
+                #     bueno se queda fuera de la ventana y la URL devuelve
+                #     410 teniendo fila en la base. Un 410 desindexa rápido
+                #     y cuesta revertirlo.
+                #   · `date_utc` es nullable, y en PostgreSQL
+                #     `ORDER BY date_utc DESC` pone los NULL PRIMERO. Las
+                #     filas sin fecha se comían la cabecera de la ventana.
+                #     db.py ya se protege de esto a mano en otras consultas.
+                #     Con el filtro en el SQL esto deja de importar: salen
+                #     cero, una o dos filas (un doblete), no sesenta.
+                #
+                # El ILIKE acota en la base y deja a Python solo la
+                # comparación por slug, que es la que SQL no sabe hacer.
+                # db.py tiene índices por home_name y away_name.
+                _t1 = slug_part_1.replace("-", "%")
+                _t2 = slug_part_2.replace("-", "%")
                 result = await session.execute(
                     sa_text("""
                         SELECT id, home_name, away_name FROM games
                         WHERE game_date = :gd
-                        ORDER BY date_utc DESC LIMIT 60
+                          AND ((home_name ILIKE :t1 AND away_name ILIKE :t2)
+                            OR (home_name ILIKE :t2 AND away_name ILIKE :t1))
+                        ORDER BY date_utc DESC
                     """),
-                    {"gd": date_str}
+                    {"gd": date_str, "t1": f"%{_t1}%", "t2": f"%{_t2}%"}
                 )
                 for row in result.mappings().all():
                     h = _slugify(row["home_name"] or "")
@@ -5496,6 +5536,27 @@ async def league_page(request: Request, league_slug: str):
             "is_race": bool(_ev_kind) and _ev_kind in _RACE_KINDS,
             "motor_links": [(k, _EVENT_META[k]["org"], _EVENT_META[k]["league_slug"]) for k in _RACE_KINDS if k != _ev_kind],
             "event_seo": event_seo,
+            # ── Versión en inglés de esta liga, si existe ──────────────────
+            #
+            # Hasta el 19/12/2026 las tres páginas de /en/baseball/ solo se
+            # enlazaban entre ellas: ningún enlace entraba desde el español.
+            # Aun así son lo único en inglés que funciona —medido en Search
+            # Console ese día, USA, 28 días:
+            #
+            #   /en/baseball/dominican-winter-league  1.088 impr · 12 clics · pos 9,3
+            #
+            # frente a /en/phillies (1.172 impr, 0 clics, pos 24,5) y
+            # /en/cowboys (643, 0, pos 30,2), que pelean contra ESPN y CBS
+            # Sports por "cowboys game today" y no entran. La ventaja de las
+            # ligas de invierno es la de siempre: ESPN no publica la tabla de
+            # la LVBP ni la de LIDOM, nosotros sí.
+            #
+            # _EN_WINTER_LEAGUES se define más abajo en el archivo; esto se
+            # evalúa en cada petición, no al importar, así que no hay problema
+            # de orden.
+            "pagina_en": next(
+                (s for s, c in _EN_WINTER_LEAGUES.items() if c["liga"] == league_slug),
+                None),
         }
     )
     # Liga sin partidos hoy: tabla de posiciones y calendario no cambian en
@@ -13329,11 +13390,60 @@ async def team_country_page(request: Request, team_slug: str, country_slug: str)
     # Cola corta: añadir "en directo" alargaba el título a 69 caracteres y
     # Google corta cerca de 60. "Canales y horario" se dice en la descripción;
     # lo que no puede recortarse es "Dónde ver <equipo> en directo en España".
-    seo_title = f"Dónde ver {_tshort} {_vivo} en {cname}: canales | DondeVer"
+    # ── Estados Unidos escribe otra consulta ──────────────────────────────
+    #
+    # Medido en Search Console el 19/12/2026, USA, 28 días. Las diez consultas
+    # con más impresiones desde Estados Unidos incluyen seis con la palabra
+    # "usa" y NINGUNA con "estados unidos":
+    #
+    #   donde ver chivas hoy en usa          624 impresiones · 2 clics · pos 12,0
+    #   leon vs cruz azul donde ver en usa    601 ·  4
+    #   donde ver pachuca hoy en usa          226 ·  3
+    #   donde ver toluca hoy en usa           277 ·  2
+    #   en que canal juega toluca hoy en usa  126 ·  2
+    #
+    # Y todas dicen "hoy", no "en vivo". El título decía
+    # "Dónde ver Chivas en vivo en Estados Unidos": en posición 12 con 624
+    # impresiones sacaba 2 clics, 0,2 % de CTR, cuando en esa posición lo normal
+    # es ~1,5 %. Google resalta en negritas lo que coincide con la consulta, y
+    # ahí no coincidía ni "hoy" ni "usa".
+    #
+    # El cambio es SOLO para estados-unidos a propósito. El resto de países
+    # conserva "en vivo"/"en directo", que es como se pregunta en México, en
+    # España y en Venezuela —ahí "en vivo" sí domina las consultas, ver las de
+    # canal: "ivc en vivo", "meridiano tv en vivo"—. Así, si el CTR de USA sube
+    # y el de los demás no se mueve, sabemos que fue esto.
+    #
+    # El H1 sigue diciendo "Estados Unidos" completo: "USA" sirve para casar la
+    # consulta en el título, pero en la página se lee peor.
+    _es_usa = country_slug == "estados-unidos"
+    if _es_usa:
+        # Google corta cerca de 60 caracteres. Con un nombre corto —"Chivas",
+        # "Cruz Azul", "Toluca", que son los que traen el tráfico de USA— el
+        # título completo mide 57. Con uno largo —"Navegantes del Magallanes"—
+        # se pasa, así que se recorta por el final, dejando SIEMPRE intacto
+        # "Dónde ver <equipo> hoy en USA", que es la parte que casa la consulta.
+        _base = f"Dónde ver {_tshort} hoy en USA"
+        for _cola in (": canales y horario | DondeVer", ": canales | DondeVer",
+                      ": canales", ""):
+            seo_title = _base + _cola
+            if len(seo_title) <= 60:
+                break
+    else:
+        # Cola corta: añadir "en directo" alargaba el título a 69 caracteres y
+        # Google corta cerca de 60. "Canales y horario" se dice en la
+        # descripción; lo que no puede recortarse es
+        # "Dónde ver <equipo> en directo en España".
+        seo_title = f"Dónde ver {_tshort} {_vivo} en {cname}: canales | DondeVer"
     seo_h1 = f"Dónde ver {team_name} {_vivo} en {cname} {country['flag']}"
-    seo_desc = (f"¿Dónde ver a {team_name} {_vivo} en {cname} hoy? Canales de TV, cable y streaming "
-                + (f"({first_ch}) " if _ch_ok else "")
-                + f"con horario de {cname}. {team_league} {_vivo}.")
+    if _es_usa:
+        seo_desc = (f"¿Dónde ver a {team_name} hoy en USA? Canales de TV, cable y streaming "
+                    + (f"({first_ch}) " if _ch_ok else "")
+                    + f"con horario del Este. {team_league} {_vivo} en Estados Unidos.")
+    else:
+        seo_desc = (f"¿Dónde ver a {team_name} {_vivo} en {cname} hoy? Canales de TV, cable y streaming "
+                    + (f"({first_ch}) " if _ch_ok else "")
+                    + f"con horario de {cname}. {team_league} {_vivo}.")
     today_g = next((g for g in games if (g.get("status") or {}).get("state") in ("pre", "in")), None)
 
     # ── Próximo partido (cuando hoy no juega): mismo dato que /equipo/{slug} ──
