@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from twilio.twiml.messaging_response import MessagingResponse
 
-from config import AFFILIATES, STREAMING_AFFILIATES, LEAGUES, ALL_LEAGUES, APP_URL, TZ_MX, TZ_ET, TEAM_ALIASES, TEAM_SHOP, MELI_AFF_PARAM, TEAM_SHOP_MELI, POPULAR_TEAMS
+from config import AFFILIATES, STREAMING_AFFILIATES, LEAGUES, ALL_LEAGUES, APP_URL, TZ_MX, TZ_ET, TEAM_ALIASES, TEAM_SHOP, MELI_AFF_PARAM, TEAM_SHOP_MELI, POPULAR_TEAMS, ACCESO_INVIERNO
 from video_embeds import video_de_partido, video_de_liga, liga_con_transmision
 from db import init_db, persist_games, get_team_history, get_team_upcoming, get_team_channels
 import sports_api as _sports_api_mod
@@ -5637,6 +5637,12 @@ async def league_page(request: Request, league_slug: str):
             "pagina_en": next(
                 (s for s, c in _EN_WINTER_LEAGUES.items() if c["liga"] == league_slug),
                 None),
+            # Cómo verla desde fuera. Sólo existe para las tres ligas de
+            # invierno; para el resto es None y la plantilla no pinta nada.
+            # Ver ACCESO_INVIERNO en config.py, que explica por qué cada liga
+            # tiene un estado distinto y por qué el de LIDOM dice "no lo
+            # tenemos" en vez de rellenarse con prensa.
+            "acceso": ACCESO_INVIERNO.get(league_slug),
         }
     )
     # Liga sin partidos hoy: tabla de posiciones y calendario no cambian en
@@ -14244,6 +14250,10 @@ async def winter_league_en(request: Request, slug: str):
         "temp_actual": _temp_actual,
         "seo_title": titulo, "seo_desc": desc,
         "others": [(s, c["nombre"]) for s, c in _EN_WINTER_LEAGUES.items() if s != slug],
+        # Mismo dato que en la página en español, con los textos en inglés.
+        # Esta es la página que de verdad lo necesita: su público ES el que
+        # está fuera del país de la liga. Ver ACCESO_INVIERNO en config.py.
+        "acceso": ACCESO_INVIERNO.get(league_slug),
     })
 
 

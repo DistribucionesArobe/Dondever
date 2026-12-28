@@ -2725,3 +2725,69 @@ ESPN_CHANNEL_NORMALIZE = {
     "TNT Sp": "TNT Sports",
     "SKY Sp": "SKY",
 }
+
+
+# ── Cómo se ve cada liga de invierno desde fuera de su país ───────────────
+#
+# POR QUÉ EXISTE ESTO
+# -------------------
+# La pregunta que más hace la diáspora —y la que más paga, porque Estados
+# Unidos es el mercado con el RPM más alto del sitio, 304 MXN frente a 102 de
+# México— es "¿cómo veo la LVBP desde aquí?". Hasta ahora el sitio no la
+# respondía en ningún sitio.
+#
+# Y NO SE PUEDE RESPONDER IGUAL PARA LAS TRES. Comprobado el 24/12/2026
+# revisando las webs oficiales una por una:
+#
+#   LVBP   lvbp.com enlaza a BeisbolPlay y no publica canal por juego.
+#   LMP    api.lmp.mx SÍ publica el canal de cada juego (ver canales_lmp.py).
+#   LIDOM  lidom.com no publica NADA sobre dónde ver: ni plataforma, ni canal,
+#          ni enlace. Se revisó calendario, posiciones, estadísticas, rosters,
+#          draft, noticias y vídeos.
+#
+# De ahí los tres estados. El de LIDOM es el importante: la tentación es
+# rellenarlo con lo que diga la prensa dominicana, y eso sería exactamente
+# "inventar un canal". La página dice que no lo tenemos, que es la verdad.
+#
+# QUÉ NO SE GUARDA AQUÍ, A PROPÓSITO
+# ----------------------------------
+# El PRECIO. BeisbolPlay cobraba 7,99 USD/mes y 20,99 USD/temporada el
+# 24/12/2026, pero un precio escrito en el código envejece sin avisar y
+# convierte la página en mentira el día que cambie. Se enlaza a la página de
+# suscripción, que siempre tiene el precio de hoy, y aquí sólo queda lo
+# estructural: quién transmite, qué cubre, desde dónde y en qué aparatos.
+ACCESO_INVIERNO = {
+    "lvbp": {
+        "estado": "plataforma_oficial",
+        "plataforma": "BeisbolPlay",
+        "url": "https://www.beisbolplay.com/lvbp-envivo",
+        # Verificado el 24/12/2026 en beisbolplay.com/lvbp-envivo.
+        "cobertura": "temporada regular, Round Robin y Gran Final",
+        "alcance": "desde cualquier país",
+        "dispositivos": "web, móvil y TV (Roku, Fire TV y Android TV), "
+                        "hasta 3 dispositivos a la vez",
+        "pago": True,
+        # El enlace sale de lvbp.com, no de una búsqueda: la propia liga pone
+        # "Ver en Vivo - BeisbolPlay" en su menú.
+        "fuente": "lvbp.com",
+        "en": {
+            "cobertura": "regular season, Round Robin and the Final",
+            "alcance": "from any country",
+            "dispositivos": "web, mobile and TV (Roku, Fire TV and Android TV), "
+                            "up to 3 devices at once",
+        },
+    },
+    "lmp": {
+        # Aquí no hace falta una plataforma única: la liga publica el canal de
+        # CADA juego y el sitio ya lo lee y lo pinta arriba. Mandar al lector a
+        # una plataforma genérica sería peor información que la que ya tiene.
+        "estado": "canal_por_partido",
+        "fuente": "lmp.mx",
+        "en": {},
+    },
+    "lidom": {
+        "estado": "sin_verificar",
+        "fuente": "lidom.com",
+        "en": {},
+    },
+}

@@ -127,6 +127,42 @@
     there is nothing to list yet — check back on a game day.</p>
     {% endif %}
 
+    {#
+      ── How to watch from abroad ────────────────────────────────────────
+      Esta es LA pregunta de esta página: su público está, por definición,
+      fuera del país de la liga. Tres estados porque las tres webs oficiales
+      dicen cosas distintas; ver ACCESO_INVIERNO en config.py. El de LIDOM
+      dice que no lo sabemos en vez de rellenarse con prensa.
+    #}
+    {% if acceso %}
+    <div class="card" style="margin-top:1rem;">
+        <h2 style="font-size:1rem;margin:0 0 0.6rem;">How to watch the {{ cfg.corto }} from abroad</h2>
+        {% if acceso.estado == 'plataforma_oficial' %}
+        <p style="margin:0 0 0.6rem;line-height:1.5;">
+            The official stream is <b>{{ acceso.plataforma }}</b>, linked from
+            {{ acceso.fuente }}. It covers {{ acceso.en.cobertura }} and can be watched
+            {{ acceso.en.alcance }}. It works on {{ acceso.en.dispositivos }}.
+            It is a paid subscription.
+        </p>
+        <p style="margin:0;"><a href="{{ acceso.url }}" target="_blank" rel="nofollow noopener"
+           style="color:#059669;font-weight:700;">See pricing on {{ acceso.plataforma }} &rarr;</a></p>
+        {% elif acceso.estado == 'canal_por_partido' %}
+        <p style="margin:0;line-height:1.5;">
+            The league publishes the broadcaster for <b>each individual game</b>, and that
+            is what you see next to every game above. There is no single platform: it
+            changes from game to game, so check the specific matchup.
+        </p>
+        {% elif acceso.estado == 'sin_verificar' %}
+        <p style="margin:0;line-height:1.5;">
+            <b>We have not been able to confirm this.</b> {{ acceso.fuente }} does not
+            publish where the games are shown &mdash; no platform, no channel, no link.
+            We would rather say so than name a broadcaster we cannot verify. The
+            schedule and the standings on this page do come from the league.
+        </p>
+        {% endif %}
+    </div>
+    {% endif %}
+
     {# ── Posiciones ──────────────────────────────────────────────────── #}
     {% if standings %}
     {# Decir de qué año es la tabla cuando no es la de ahora. La temporada
@@ -139,6 +175,8 @@
     season; they will be replaced as soon as the new one is under way.</div>
     {% endif %}
     {% if cfg.nota_datos %}<div class="flag">{{ cfg.nota_datos }}</div>{% endif %}
+
+
     <div class="card">
         <div style="overflow-x:auto;">
             <table>

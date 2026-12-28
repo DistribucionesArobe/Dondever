@@ -859,6 +859,42 @@
       del sitio que rankea —LIDOM en posición 9,3 con 1,1 % de CTR— y estaba
       aislada. Va dentro de <main> y antes del anuncio, para no empujarlo.
     #}
+    {#
+      ── Cómo verla desde fuera ──────────────────────────────────────────
+      Sólo para las tres ligas de invierno. Tres estados porque las tres
+      webs oficiales dicen cosas distintas; ver ACCESO_INVIERNO en config.py.
+      El caso de LIDOM es el que importa: decimos que no lo sabemos en vez
+      de rellenarlo, que es la regla de no afirmar un canal sin confirmar.
+    #}
+    {% if acceso %}
+    <div style="max-width:900px;margin:1.5rem auto 0;padding:1rem;border:1px solid #e5e7eb;border-radius:12px;background:#f9fafb;">
+        <h2 style="font-size:0.95rem;margin:0 0 0.6rem;color:#111827;">C&oacute;mo ver la {{ league_name }} desde fuera de {{ pais_liga.name if pais_liga else 'su pa&iacute;s' }}</h2>
+        {% if acceso.estado == 'plataforma_oficial' %}
+        <p style="margin:0 0 0.6rem;font-size:0.9rem;color:#374151;line-height:1.5;">
+            La transmisi&oacute;n oficial es <b>{{ acceso.plataforma }}</b>, enlazada desde
+            {{ acceso.fuente }}. Cubre {{ acceso.cobertura }} y se puede ver
+            {{ acceso.alcance }}. Funciona en {{ acceso.dispositivos }}.
+            Es de pago y por suscripci&oacute;n.
+        </p>
+        <a href="{{ acceso.url }}" target="_blank" rel="nofollow noopener"
+           style="display:inline-block;font-size:0.85rem;font-weight:700;color:#059669;border:1px solid #a7f3d0;padding:0.45rem 0.9rem;border-radius:8px;text-decoration:none;">Ver precios en {{ acceso.plataforma }} &rarr;</a>
+        {% elif acceso.estado == 'canal_por_partido' %}
+        <p style="margin:0;font-size:0.9rem;color:#374151;line-height:1.5;">
+            La propia liga publica el canal de <b>cada juego</b>, y es el que aparece
+            arriba junto a cada partido. No hay una plataforma &uacute;nica: cambia seg&uacute;n
+            el encuentro, as&iacute; que lo fiable es mirar el partido concreto.
+        </p>
+        {% elif acceso.estado == 'sin_verificar' %}
+        <p style="margin:0;font-size:0.9rem;color:#374151;line-height:1.5;">
+            <b>No lo tenemos confirmado.</b> {{ acceso.fuente }} no publica d&oacute;nde ver
+            los juegos: ni plataforma, ni canal, ni enlace. Preferimos decirlo a
+            darte un canal que no podemos verificar. Los horarios y las
+            posiciones de esta p&aacute;gina s&iacute; salen de la liga.
+        </p>
+        {% endif %}
+    </div>
+    {% endif %}
+
     {% if pagina_en %}
     <div style="max-width:900px;margin:1.25rem auto 0;padding:0 1rem;text-align:center;">
         <a href="/en/baseball/{{ pagina_en }}" hreflang="en"
