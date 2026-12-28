@@ -13497,13 +13497,24 @@ async def team_country_page(request: Request, team_slug: str, country_slug: str)
     # El H1 sigue diciendo "Estados Unidos" completo: "USA" sirve para casar la
     # consulta en el título, pero en la página se lee peor.
     _es_usa = country_slug == "estados-unidos"
+    # Nombre corto del país PARA EL TÍTULO. "Estados Unidos" son 14 caracteres
+    # de los 60 que enseña Google, y además no es la palabra que la gente
+    # escribe: en las consultas de USA aparece "usa" seis veces entre las diez
+    # con más impresiones, y "estados unidos" ninguna. En el H1 y en la
+    # descripción se sigue diciendo el país completo, que se lee mejor.
+    _cname_t = "USA" if _es_usa else cname
     if _es_usa:
         # Google corta cerca de 60 caracteres. Con un nombre corto —"Chivas",
         # "Cruz Azul", "Toluca", que son los que traen el tráfico de USA— el
         # título completo mide 57. Con uno largo —"Navegantes del Magallanes"—
         # se pasa, así que se recorta por el final, dejando SIEMPRE intacto
-        # "Dónde ver <equipo> hoy en USA", que es la parte que casa la consulta.
-        _base = f"Dónde ver {_tshort} hoy en USA"
+        # "Dónde ver <equipo> en USA", que es la parte que casa la consulta.
+        #
+        # Sin "hoy": este bloque es el que sobrevive cuando el equipo NO tiene
+        # partido hoy ni próximo —si lo tuviera, las ramas de abajo pisan este
+        # título—, así que aquí "hoy" sería siempre falso. La palabra la añade
+        # el guardia del final, que sí sabe si hay partido hoy.
+        _base = f"Dónde ver {_tshort} en USA"
         for _cola in (": canales y horario | DondeVer", ": canales | DondeVer",
                       ": canales", ""):
             seo_title = _base + _cola
@@ -13517,7 +13528,7 @@ async def team_country_page(request: Request, team_slug: str, country_slug: str)
         seo_title = f"Dónde ver {_tshort} {_vivo} en {cname}: canales | DondeVer"
     seo_h1 = f"Dónde ver {team_name} {_vivo} en {cname} {country['flag']}"
     if _es_usa:
-        seo_desc = (f"¿Dónde ver a {team_name} hoy en USA? Canales de TV, cable y streaming "
+        seo_desc = (f"¿Dónde ver a {team_name} en USA? Canales de TV, cable y streaming "
                     + (f"({first_ch}) " if _ch_ok else "")
                     + f"con horario del Este. {team_league} {_vivo} en Estados Unidos.")
     else:
@@ -13593,15 +13604,15 @@ async def team_country_page(request: Request, team_slug: str, country_slug: str)
 
             if _lejano:
                 # Lejos: el día es lo único que sabemos. Sin hora y sin canal.
-                seo_title = f"{_tshort} en {cname}: vuelven el {next_game['dia_corto']} | Dónde ver"
+                seo_title = f"{_tshort} en {_cname_t}: vuelven el {next_game['dia_corto']} | Dónde ver"
                 if len(seo_title) > 65:
-                    seo_title = f"Dónde ver {_tshort} en {cname}: calendario y canales"
+                    seo_title = f"Dónde ver {_tshort} en {_cname_t}: calendario y canales"
                 seo_desc = (f"{_tshort} vuelven el {next_game['dia_corto']} contra {_opp}. "
                             f"Canales de TV y streaming para ver {team_league} desde {cname}, "
                             f"con horario de {cname} cuando se confirme.")
             else:
                 _en_canal = f" en {_ch_txt}" if _ch_txt_ok else ""
-                seo_title = (f"{_tshort} vs {_opp} en {cname}: {next_game['day_local']} "
+                seo_title = (f"{_tshort} vs {_opp} en {_cname_t}: {next_game['day_local']} "
                              f"{next_game['time_local']}{_en_canal} | Dónde ver")
                 seo_desc = (f"Próximo partido de {team_name} en {cname}: {_tshort} vs {_opp} el {next_game['day_local']} a las "
                             f"{next_game['time_local']} {tz_label}. "
@@ -13630,22 +13641,22 @@ async def team_country_page(request: Request, team_slug: str, country_slug: str)
         _gratis_pais = (_ch_ok and _code in ("MX", "US", "VE", "DO", "PA", "ES")
                         and _is_free_broadcast(first_ch, _code))
         if today_g["status"]["state"] == "in":
-            _cand = f"{team_short} vs {opp} EN VIVO GRATIS en {cname} por {first_ch}"
+            _cand = f"{team_short} vs {opp} EN VIVO GRATIS en {_cname_t} por {first_ch}"
             seo_title = (_cand if _gratis_pais and len(_cand) <= _MAX_TITULO
-                         else (f"{team_short} vs {opp} EN VIVO en {cname}"
+                         else (f"{team_short} vs {opp} EN VIVO en {_cname_t}"
                                + (f": canal {first_ch}" if _ch_ok else "") + " | Dónde ver"))
             seo_h1 = (f"{team_short} vs {opp} en vivo y gratis en {cname} {country['flag']}"
                       if _gratis_pais
                       else f"{team_short} vs {opp} en vivo en {cname} {country['flag']}")
         else:
             t_local = format_local_time(today_g.get("date", ""))
-            _cand = f"{team_short} vs {opp} GRATIS en {cname} hoy: {t_local} en {first_ch}"
+            _cand = f"{team_short} vs {opp} GRATIS en {_cname_t} hoy: {t_local} en {first_ch}"
             if _gratis_pais and len(_cand) > _MAX_TITULO:
                 # Igual que en _titulo_gratis: antes de rendirse se sacrifica
                 # el nombre del canal, nunca la palabra.
-                _cand = f"{team_short} vs {opp} GRATIS en {cname} hoy: {t_local}"
+                _cand = f"{team_short} vs {opp} GRATIS en {_cname_t} hoy: {t_local}"
             seo_title = (_cand if _gratis_pais and len(_cand) <= _MAX_TITULO
-                         else (f"{team_short} en {cname} hoy: {t_local}"
+                         else (f"{team_short} en {_cname_t} hoy: {t_local}"
                                + (f" en {first_ch}" if _ch_ok else "")
                                + f" vs {opp} | Dónde ver"))
             seo_h1 = (f"Dónde ver {team_short} vs {opp} gratis en {cname}: {t_local} ({tz_label})"
@@ -13655,6 +13666,42 @@ async def team_country_page(request: Request, team_slug: str, country_slug: str)
                         + (f"GRATIS por {first_ch}, en TV abierta y sin suscripción. " if _gratis_pais
                            else f"Canal: {first_ch}. " if _ch_ok else "Emisor aún sin confirmar. ")
                         + f"Todos los canales de TV y streaming para ver {team_league} desde {cname}.")
+
+    # ── Último guardia del título, sólo para USA ──────────────────────────
+    #
+    # POR QUÉ HACE FALTA. El 19/12/2026 escribí el título de USA arriba, en el
+    # bloque de `_es_usa`, y me quedé tranquilo porque la prueba pasó. No valía:
+    # las ramas de "partido de hoy" y "próximo partido" vuelven a ASIGNAR
+    # seo_title más abajo, así que mi título sólo sobrevivía cuando el equipo no
+    # tenía ni partido hoy ni próximo. Ese día la Liga MX estaba en receso y
+    # ningún equipo tenía próximo partido: por eso la prueba pasó y el cambio
+    # estuvo muerto nueve días. Medido en producción el 28/12/2026, ya con el
+    # calendario de enero publicado:
+    #
+    #   "Chivas Guadalajara vs Tijuana en Estados Unidos: Sábado 9 de enero
+    #    10:00 PM en FOX | Dónde ver"            94 caracteres
+    #
+    # Google enseña unos 60, así que el lector veía "…Sábado 9 de ene…" y nunca
+    # las palabras que había escrito.
+    #
+    # Esto va al final, DESPUÉS de todas las ramas, que es el único sitio donde
+    # no se le puede escapar ninguna. El título rico —día, hora y canal— se
+    # conserva si cabe en 60 con "USA"; sólo cuando no cabe se cambia por la
+    # forma corta, que al menos casa la consulta.
+    #
+    # "hoy" SÓLO si de verdad juega hoy. La consulta dice "donde ver chivas hoy
+    # en usa", y la tentación es meter "hoy" siempre porque es la palabra que
+    # casa. Sería mentir: cuando el próximo partido es el 9 de enero, un título
+    # que dice "hoy" promete algo que la página no cumple. Se conserva "USA",
+    # que es la otra mitad de la consulta y esa sí es verdad siempre.
+    if _es_usa and len(seo_title) > 60:
+        _hoy_txt = " hoy" if today_g else ""
+        _base_usa = f"Dónde ver {_tshort}{_hoy_txt} en USA"
+        for _cola in (": canales y horario | DondeVer", ": canales | DondeVer",
+                      ": canales", ""):
+            seo_title = _base_usa + _cola
+            if len(seo_title) <= 60:
+                break
 
     return templates.TemplateResponse(request, "team_country.html", {
         "seo_title": seo_title,

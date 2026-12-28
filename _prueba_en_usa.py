@@ -74,10 +74,67 @@ def comprueba(nombre, condicion, detalle=""):
 # ── 1. El título de USA ───────────────────────────────────────────────────
 print("1. Título de /equipo/{x}/en/estados-unidos")
 
+# ── Lo que falló la primera vez, y no se puede volver a romper ───────────
+#
+# El 19/12/2026 escribí el título de USA en el bloque de `_es_usa` y lo di por
+# bueno porque esta prueba pasaba. No valía: las ramas de "partido de hoy" y
+# "próximo partido", 100 líneas más abajo, vuelven a ASIGNAR seo_title. Mi
+# título sólo sobrevivía cuando el equipo no tenía ni partido hoy ni próximo,
+# y ese día la Liga MX estaba en receso: por eso la prueba pasó y el cambio
+# estuvo MUERTO NUEVE DÍAS en producción. Medido el 28/12/2026, ya con el
+# calendario de enero publicado:
+#
+#   "Chivas Guadalajara vs Tijuana en Estados Unidos: Sábado 9 de enero
+#    10:00 PM en FOX | Dónde ver"                        94 caracteres
+#
+# Por eso ahora hay un guardia AL FINAL de la función, después de todas las
+# ramas, y por eso esta prueba comprueba el guardia y no sólo el bloque.
 comprueba(
-    "el título de USA lleva 'hoy en USA'",
-    'f"Dónde ver {_tshort} hoy en USA"' in SERVER,
-    "sin esa frase exacta el título deja de casar con la consulta real")
+    "el título de USA dice 'en USA', no 'en Estados Unidos'",
+    'f"Dónde ver {_tshort} en USA"' in SERVER,
+    "sin esa frase el título deja de casar con la consulta real")
+
+comprueba(
+    "existe el guardia final, después de todas las ramas",
+    "if _es_usa and len(seo_title) > 60:" in SERVER,
+    "sin él, las ramas de hoy/próximo partido pisan el título y el cambio "
+    "queda muerto, como estuvo del 19 al 28 de diciembre")
+
+comprueba(
+    "el guardia va justo antes de devolver la plantilla",
+    SERVER.index("if _es_usa and len(seo_title) > 60:")
+    < SERVER.index('return templates.TemplateResponse(request, "team_country.html"'),
+    "tiene que ser lo último que toca seo_title")
+
+comprueba(
+    "no queda ninguna asignación de seo_title DESPUÉS del guardia",
+    "seo_title" not in SERVER[
+        SERVER.index("if _es_usa and len(seo_title) > 60:") + 40:
+        SERVER.index('return templates.TemplateResponse(request, "team_country.html"')
+    ].replace("seo_title = _base_usa + _cola", "").replace("len(seo_title)", ""),
+    "si alguien mete otra rama por debajo, el guardia vuelve a ser inútil")
+
+# ── "hoy" sólo si de verdad juega hoy ────────────────────────────────────
+comprueba(
+    "'hoy' está condicionado a today_g",
+    '_hoy_txt = " hoy" if today_g else ""' in SERVER,
+    "meter 'hoy' siempre casa mejor la consulta pero miente: con el próximo "
+    "partido el 9 de enero, el título prometería algo que la página no cumple")
+
+comprueba(
+    "el bloque de arriba ya no dice 'hoy' suelto",
+    'f"Dónde ver {_tshort} hoy en USA"' not in SERVER,
+    "ese bloque es el que sobrevive cuando NO hay partido: ahí 'hoy' es falso")
+
+comprueba(
+    "la descripción de USA tampoco afirma 'hoy' sin partido",
+    "¿Dónde ver a {team_name} hoy en USA?" not in SERVER)
+
+comprueba(
+    "el país corto sólo se usa en el título, no en el H1",
+    '_cname_t = "USA" if _es_usa else cname' in SERVER
+    and 'seo_h1 = f"Dónde ver {team_name} {_vivo} en {cname}' in SERVER,
+    "en el H1 se lee mejor el país completo")
 
 comprueba(
     "la rama de USA está condicionada a country_slug",
@@ -97,7 +154,7 @@ comprueba(
 
 comprueba(
     "la descripción de USA empieza respondiendo",
-    '¿Dónde ver a {team_name} hoy en USA?' in SERVER)
+    '¿Dónde ver a {team_name} en USA?' in SERVER)
 
 
 # ── 2. El título no se pasa de 60 caracteres ─────────────────────────────
@@ -108,12 +165,12 @@ COLAS = (": canales y horario | DondeVer", ": canales | DondeVer", ": canales", 
 
 comprueba(
     "server.py recorta por colas, no de golpe",
-    'for _cola in (": canales y horario | DondeVer", ": canales | DondeVer",' in SERVER,
+    SERVER.count('for _cola in (": canales y horario | DondeVer", ": canales | DondeVer",') >= 2,
     "sin el recorte, 'Navegantes del Magallanes' da un título de 76 caracteres")
 
 
-def titulo_usa(nombre_corto):
-    base = f"Dónde ver {nombre_corto} hoy en USA"
+def titulo_usa(nombre_corto, juega_hoy=False):
+    base = f"Dónde ver {nombre_corto}{' hoy' if juega_hoy else ''} en USA"
     for cola in COLAS:
         t = base + cola
         if len(t) <= 60:
@@ -127,9 +184,11 @@ for nombre in ["Chivas", "Chivas Guadalajara", "Cruz Azul", "Toluca", "Pachuca",
                "León", "Monterrey", "Dodgers", "Yankees", "Tigres UANL",
                "Leones del Caracas", "Navegantes del Magallanes",
                "Atlético de San Luis", "Águilas Cibaeñas"]:
-    t = titulo_usa(nombre)
-    comprueba(f"«{nombre}» → {len(t)} car.", len(t) <= 60, t)
-    comprueba(f"«{nombre}» conserva 'hoy en USA'", "hoy en USA" in t, t)
+    for _hoy in (False, True):
+        t = titulo_usa(nombre, _hoy)
+        _et = "con partido hoy" if _hoy else "sin partido hoy"
+        comprueba(f"«{nombre}» {_et} → {len(t)} car.", len(t) <= 60, t)
+        comprueba(f"«{nombre}» {_et} conserva 'en USA'", "en USA" in t, t)
 
 
 # ── 3. Enlaces a las páginas en inglés ───────────────────────────────────
