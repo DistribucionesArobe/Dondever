@@ -1555,6 +1555,72 @@ def _team_name_to_slug(team_name: str) -> str | None:
     return None
 
 
+def _equipo_publicable(team_slug: str) -> bool:
+    """¿/equipo/{slug} va a devolver una ficha, o un 404?
+
+    Es la mitad conservadora de la prueba que usa la propia ruta /equipo/:
+    allí un equipo vale si está en los catálogos O si tiene datos del día.
+    Aquí sólo se acepta la primera mitad, porque esto decide si PINTAMOS UN
+    ENLACE: enlazar a un 404 es peor que no enlazar.
+    """
+    if not team_slug:
+        return False
+    from sports_api import TEAM_LEAGUE_MAP as _TLM
+    return (team_slug in POPULAR_TEAMS
+            or team_slug in _TLM
+            or team_slug in EN_TEAMS)
+
+
+def _salida_410(*team_slugs) -> dict:
+    """Contexto para que la página de "esto ya no existe" no sea un callejón.
+
+    POR QUÉ EXISTE
+    --------------
+    Medido en GA4 del 19 al 22/12/2026: entre las SIETE páginas más vistas del
+    sitio estaban estas dos, que son la misma plantilla 404.html:
+
+        "Este juego ya no existe. Ve los juegos de hoy en la home."   69 usuarios, 95,8 % de rebote
+        "Este partido ya terminó. Ve los juegos de hoy en la home."   59 usuarios, 93,2 % de rebote
+
+    128 personas de ~1.400, un 9 % de todo lo que entraba, y 19 de cada 20 se
+    iban sin tocar nada. Normal: la página era una pantalla negra con un
+    titular, una línea y UN botón a la portada. Ni el equipo que buscaban, ni
+    su liga, ni los partidos de hoy.
+
+    La URL sí sabe de qué equipos hablaba —/partido/{a}-vs-{b}-{fecha}—, así
+    que se aprovecha.
+
+    LO QUE ESTO NO HACE
+    -------------------
+    No toca el código de estado. El 410 se queda: le dice a Google que la URL
+    existió y ya no existe, y desindexa más rápido que un 404. Tampoco redirige
+    a la ficha de equipo, que fue la primera idea: con el sitio recién caído
+    seis posiciones y 5.987 páginas ya en el cubo "Página con redirección" de
+    Search Console, meter dos mil redirecciones nuevas es un riesgo que no hace
+    falta correr. Un 410 con enlaces resuelve lo mismo para la persona y no le
+    dice nada nuevo a Google.
+    """
+    equipos = []
+    for s in team_slugs:
+        if not s:
+            continue
+        info = POPULAR_TEAMS.get(s) or {}
+        equipos.append({
+            "slug": s,
+            "nombre": info.get("name") or s.replace("-", " ").title(),
+            "enlazable": _equipo_publicable(s),
+        })
+    # La liga sale del primer equipo que la tenga; las dos suelen ser la misma.
+    liga = None
+    for e in equipos:
+        _nombre_liga = (POPULAR_TEAMS.get(e["slug"]) or {}).get("league", "")
+        _slug_liga = _SLUG_DE_LIGA.get(str(_nombre_liga)) if _nombre_liga else None
+        if _slug_liga:
+            liga = {"slug": _slug_liga, "nombre": _nombre_liga}
+            break
+    return {"equipos": equipos, "liga": liga}
+
+
 # ── Service Workers (must be at root scope) ──────────────
 from pathlib import Path as _Path
 
@@ -3631,7 +3697,10 @@ async def game_semantic(request: Request, slug: str):
     if not game:
         return templates.TemplateResponse(
             request, "404.html", status_code=410,
-            context={"message": "Este partido ya terminó. Ve los juegos de hoy en la home."}
+            # La URL lleva escritos los dos equipos: se los pasamos a la
+            # plantilla para que ofrezca a dónde ir. Ver _salida_410.
+            context={"message": "Este partido ya terminó.",
+                     **_salida_410(slug_part_1, slug_part_2)}
         )
 
     # Canonical: ensure the URL matches the expected slug
@@ -4071,10 +4140,15 @@ async def game_detail(request: Request, event_id: str, date: Optional[str] = Que
     # IDs basura (no numéricos de ESPN) → 410 sin gastar 5 fetches
     if not re.fullmatch(r"\d{6,14}", event_id):
         return templates.TemplateResponse(request, "404.html", status_code=410,
-                                          context={"message": "Este juego ya no existe. Ve los juegos de hoy en la home."})
+                                          context={"message": "Este juego ya no existe.", **_salida_410()})
 
     # Partidos viejos (2,056 URLs /juego/ legacy en GSC): si está en la BD y ya terminó,
     # 301 a la página del equipo (conserva el valor del enlace) en vez de 410.
+    #
+    # `row` se inicializa FUERA del try: si la consulta revienta, el except se
+    # come la excepción y más abajo la usamos para construir la salida del 410.
+    # Sin esto, ese uso sería un NameError justo en la rama de error.
+    row = None
     try:
         from sqlalchemy import text as sa_text
         from db import async_session
@@ -4113,9 +4187,15 @@ async def game_detail(request: Request, event_id: str, date: Optional[str] = Que
     if not game:
         # 410 Gone: le dice a Google que la URL existio pero ya no.
         # Google desindexa mas rapido con 410 que con 404.
+        #
+        # Un id numérico no dice nada por sí solo, pero si la fila existía en
+        # la base —y no entró en el 301 de arriba porque el partido aún no
+        # estaba marcado como terminado— sí tenemos los nombres. Ver _salida_410.
+        _s1 = _team_name_to_slug((row or {}).get("home_name") or "") if row else None
+        _s2 = _team_name_to_slug((row or {}).get("away_name") or "") if row else None
         return templates.TemplateResponse(
             request, "404.html", status_code=410,
-            context={"message": "Este juego ya termino. Ve los juegos de hoy en la home."}
+            context={"message": "Este juego ya terminó.", **_salida_410(_s1, _s2)}
         )
 
     # 301 redirect to the semantic URL
@@ -4450,7 +4530,7 @@ async def legacy_game_redirect(request: Request, old_id: str):
     # Return 410 Gone directly to speed up deindexing (skip the redirect chain).
     return templates.TemplateResponse(
         request, "404.html", status_code=410,
-        context={"message": "Este juego ya no existe. Ve los juegos de hoy en la home."}
+        context={"message": "Este juego ya no existe.", **_salida_410()}
     )
 
 
