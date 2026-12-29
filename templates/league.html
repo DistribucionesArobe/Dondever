@@ -59,6 +59,24 @@
     #}
     {% if pagina_en %}<link rel="alternate" hreflang="en" href="{{ app_url }}/en/baseball/{{ pagina_en }}">{% endif %}
     <!-- JSON-LD: BreadcrumbList -->
+    {#
+      dateModified. Google pide, literalmente, "actualiza las páginas cuando la
+      información cambie", y esta cambia cada día: horarios, canales, marcador.
+      Hasta el 29/12/2026 el sitio no lo declaraba en ninguna plantilla.
+      Ver _actualizado() en server.py, que explica por qué la hora es la del
+      render y no la de la petición.
+    #}
+    {% set _act = actualizado() %}
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebPage",
+      "name": "{{ seo_title|default(league_name, true) }}",
+      "url": "{{ app_url }}/liga/{{ league_slug }}",
+      "dateModified": "{{ _act.iso }}",
+      "inLanguage": "es"
+    }
+    </script>
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -469,6 +487,39 @@
     <p>Todos los juegos de {{ league_name }} con horarios, canales de TV y opciones de streaming para {{ mercados }}.</p>
     {%- endif %}
     {% endif %}
+
+    {#
+      ── La respuesta, en una frase, antes de todo lo demás ──────────────
+      Hasta ahora había que recorrer la página entera para armar la respuesta
+      a "qué hay hoy y a qué hora". Eso vale para una persona que va a leer,
+      no para quien mira dos segundos ni para un modelo que resume. El
+      re-análisis de 18.151 páginas citadas por asistentes encontró que las
+      más influyentes llevan la respuesta arriba y con datos concretos.
+
+      EL CANAL SÓLO SE NOMBRA SI ESTÁ CONFIRMADO. `channels_confirmed` es
+      False cuando el canal sale del default de la liga, que es una
+      suposición. Meterlo aquí, en la frase destacada de la página, sería
+      convertir una suposición en la afirmación más visible del sitio.
+    #}
+    {% if games and total_games %}
+    {% set _g = games[0] %}
+    {% set _ch = (_g.broadcasts or [])|map(attribute='channel')|select|list if _g.get('channels_confirmed', False) else [] %}
+    <p class="resumen-hoy" style="margin-top:0.6rem;font-size:0.95rem;line-height:1.55;">
+        <b>Hoy hay {{ total_games }} juego{{ 's' if total_games != 1 else '' }} de {{ league_name }}.</b>
+        {% if _g.home and _g.away %}
+        {{ _g.home.name }} contra {{ _g.away.name }}{% if _g.date %} a las {{ format_mx_time(_g.date) }} (hora de México){% endif %}{% if _ch %}, por {{ _ch[0] }}{% endif %}.
+        {% endif %}
+        Abajo est&aacute;n todos, con horario y canales por pa&iacute;s.
+    </p>
+    {% endif %}
+
+    {#
+      Cuándo se generó esto. Google pide decirlo y el sitio no lo decía en
+      ninguna parte: lo único con fecha era el "© 2026" del pie.
+    #}
+    <p style="margin-top:0.5rem;font-size:0.72rem;color:#9ca3af;">
+        Actualizado: <time datetime="{{ _act.iso }}">{{ _act.humano }}</time>
+    </p>
 </div>
 
 {#- ══ CAMPEÓN RECIÉN CORONADO ══

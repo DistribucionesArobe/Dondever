@@ -330,6 +330,47 @@ def _hreflang_tags(request_url: str) -> str:
 templates.env.globals["hreflang_tags"] = _hreflang_tags
 
 
+# ── Cuándo se actualizó esta página ───────────────────────────────────────
+#
+# POR QUÉ. La guía oficial de Google para funciones de IA generativa pide, con
+# estas palabras, "actualiza las páginas cuando la información cambie". Este
+# sitio cambia los horarios y los canales cada día y no lo decía en ninguna
+# parte: medido el 29/12/2026, `dateModified` aparecía CERO veces en las 50
+# plantillas. Lo único con fecha era el "© 2026" del pie.
+#
+# Y la IA ya nos lee: el informe de IA generativa de Search Console da 7,67 mil
+# clics y 202 mil impresiones en tres meses, el 15 % de todos los clics de
+# Google, con un CTR del 3,8 % frente al 1,8 % de los resultados normales.
+#
+# SOBRE LA CACHÉ, QUE AQUÍ IMPORTA. HTMLCacheMiddleware guarda el HTML por
+# `fecha_mx|ruta|query` durante 300 s —o _TTL_LARGO en las ligas sin partidos—,
+# así que la hora que se imprime es la del render, no la de la petición. Eso es
+# correcto y es justo lo que queremos: la hora dice cuándo se generó ESTE
+# contenido. Nunca va hacia delante; como mucho se queda corta, y cuando se
+# queda corta es porque la página de verdad no ha cambiado.
+#
+# Se registra como global de Jinja en vez de pasarlo por el contexto de cada
+# ruta: son más de cuarenta rutas y meterlo una por una es la forma segura de
+# que a la quinta se olvide.
+_MESES_CORTOS = ("ene", "feb", "mar", "abr", "may", "jun",
+                 "jul", "ago", "sep", "oct", "nov", "dic")
+
+
+def _actualizado() -> dict:
+    """{'iso': ..., 'humano': ...} con la hora de México, para dateModified."""
+    ahora = datetime.now(TZ_MX)
+    return {
+        "iso": ahora.isoformat(timespec="seconds"),
+        "humano": (f"{ahora.day} {_MESES_CORTOS[ahora.month - 1]} {ahora.year}, "
+                   f"{ahora.strftime('%H:%M')} h CDMX"),
+        "en": (f"{_MESES_CORTOS[ahora.month - 1].capitalize()} {ahora.day}, "
+               f"{ahora.year} at {ahora.strftime('%H:%M')} Mexico City time"),
+    }
+
+
+templates.env.globals["actualizado"] = _actualizado
+
+
 # ── Free channels & Interest scoring ─────────────────────
 # ── Free channels by country ──────────────────────────────────────────
 # MX: TV abierta en México (Canal 5, Azteca 7, etc.)
